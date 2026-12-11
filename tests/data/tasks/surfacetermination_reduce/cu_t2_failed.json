@@ -1,0 +1,8 @@
+{
+  "calculation_mode": "relax",
+  "success": false,
+  "n_atoms": 4,
+  "energy_eV": null,
+  "error_code": "SCF_CONVERGENCE_FAILED",
+  "error_message": "SCF did not converge (fixture)."
+}

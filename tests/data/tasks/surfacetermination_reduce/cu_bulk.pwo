@@ -1,0 +1,14 @@
+     Program PWSCF v.7.2 (test fixture: only the lines ASE reads)
+     celldm(1)=     4.823820  celldm(2)=   0.000000  celldm(3)=   0.000000
+     number of atoms/cell      =            1
+     crystal axes: (cart. coord. in units of alat)
+               a(1) = (    0.000000    0.707107    0.707107 )  
+               a(2) = (    0.707107    0.000000    0.707107 )  
+               a(3) = (    0.707107    0.707107    0.000000 )  
+
+     site n.     atom                  positions (alat units)
+           1           Cu  tau(   1) = (    0.0000000    0.0000000    0.0000000  )
+
+!    total energy              =      -73.49864435 Ry
+
+     JOB DONE.
