@@ -1,0 +1,35 @@
+&CONTROL
+   calculation = 'scf'
+   prefix = 'pwscf'
+   pseudo_dir = '/workspace/pseudo'
+   outdir = '/output/qe_output/tmp'
+   tprnfor = .true.
+   tstress = .true.
+/
+&SYSTEM
+   ibrav = 0
+   nat = 1
+   ntyp = 1
+   ecutwfc = 20
+   ecutrho = 160
+   occupations = 'smearing'
+   smearing = 'mp'
+   degauss = 0.02
+/
+&ELECTRONS
+   conv_thr = 5.0d-5
+   mixing_beta = 0.3
+/
+ATOMIC_SPECIES
+Si 28.0855 Si.pbe-n-kjpaw_psl.1.0.0.UPF
+
+CELL_PARAMETERS angstrom
+0.00000000 2.71500000 2.71500000
+2.71500000 0.00000000 2.71500000
+2.71500000 2.71500000 0.00000000
+
+ATOMIC_POSITIONS angstrom
+Si 0.00000000 0.00000000 0.00000000
+
+K_POINTS automatic
+1 1 1 0 0 0

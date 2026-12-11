@@ -1,0 +1,551 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "task_name": "matterv1_bands_qe.bands_qe_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Quantum Simulation",
+    "subcategory": "Planewave DFT",
+    "display_name": "DFT - Band Structure and Density of States",
+    "description": "Electronic band structure, density of states (total and projected on elements and orbitals) and band gap (value, direct or indirect) from a finished plane-wave DFT SCF run (pw.x). Upload the SCF output folder and its input file; the band structure runs along the standard high-symmetry path of the lattice or a path you give, the DOS on a dense k-mesh.",
+    "ui_type": "wizard",
+    "doc_link": ""
+  },
+  "ui_groups": [
+    {
+      "id": "scf_source",
+      "title": "SCF Run",
+      "description": "The output folder and input file of a finished pw.x SCF run.",
+      "icon": "database",
+      "fields": [
+        "scf_outdir",
+        "scf_input_file"
+      ]
+    },
+    {
+      "id": "calculation_settings",
+      "title": "Band Structure and DOS",
+      "description": "Choose what to compute and set the k-path and DOS mesh.",
+      "icon": "activity",
+      "fields": [
+        "calculation",
+        "bands_params",
+        "dos_params",
+        "nbnd"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Execution & Hardware",
+      "description": "Compute resources and parallel settings.",
+      "icon": "cpu",
+      "fields": [
+        "nproc",
+        "threads",
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "scf_outdir": {
+        "type": "string",
+        "format": "uri",
+        "title": "SCF Output Folder",
+        "description": "The output folder (outdir) of a finished pw.x SCF run, holding exactly one <prefix>.save folder. The 'SCF output folder' of a Plane-Wave DFT (pw.x) run qualifies.",
+        "ui_widget": "directory_upload"
+      },
+      "scf_input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "SCF Input File (.pwi)",
+        "description": "The pw.x input file of the same SCF run (calculation = 'scf', automatic k-mesh). Its settings (functional, cutoffs, spin, Hubbard) are kept; only the k-points, the number of bands and the DOS occupations change.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".pwi,.in"
+      },
+      "calculation": {
+        "type": "string",
+        "title": "Calculation",
+        "description": "Band structure along a high-symmetry path, density of states on a dense k-mesh, or both.",
+        "enum": [
+          "bands_and_dos",
+          "bands",
+          "dos"
+        ],
+        "enumNames": [
+          "Band Structure and DOS",
+          "Band Structure only",
+          "DOS only"
+        ],
+        "default": "bands_and_dos",
+        "ui_widget": "radio"
+      },
+      "bands_params": {
+        "type": "object",
+        "title": "Band Structure Settings",
+        "description": "The k-path of the band structure.",
+        "properties": {
+          "kpath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "k-Path",
+            "description": "Special-point letters, with a comma between separate segments (for example GXWKGL or GXM,GR). Leave empty for the standard path of the lattice; a slab gets an in-plane path.",
+            "default": null,
+            "pattern": "^[A-Za-z0-9,]*$",
+            "ui_widget": "text_input",
+            "ui_placeholder": "e.g. GXWKGL (empty = standard path)"
+          },
+          "npoints": {
+            "type": "integer",
+            "title": "k-Points along the Path",
+            "description": "Total number of k-points along the whole path.",
+            "default": 100,
+            "minimum": 20,
+            "maximum": 2000,
+            "ui_widget": "number_input"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "dos_params": {
+        "type": "object",
+        "title": "Density of States Settings",
+        "description": "The dense k-mesh and energy grid of the DOS.",
+        "properties": {
+          "kmesh": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "DOS k-Mesh",
+            "description": "Three whole numbers kx,ky,kz (1-100). Leave empty for twice the SCF mesh (kz kept at 1 for a slab).",
+            "default": null,
+            "pattern": "^\\s*\\d+[,\\s]+\\d+[,\\s]+\\d+\\s*$",
+            "ui_widget": "text_input",
+            "ui_placeholder": "e.g. 12,12,12 (empty = twice the SCF mesh)"
+          },
+          "delta_e_eV": {
+            "type": "number",
+            "title": "Energy Step (eV)",
+            "description": "Energy step of the DOS.",
+            "default": 0.01,
+            "minimum": 0.001,
+            "maximum": 1.0,
+            "ui_widget": "number_input"
+          },
+          "projected": {
+            "type": "boolean",
+            "title": "Projected DOS",
+            "description": "Also compute the DOS projected on every element and orbital (s, p, d, f).",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "nbnd": {
+        "type": "integer",
+        "title": "Number of Bands",
+        "description": "(Optional) Bands to compute. Leave empty for the occupied bands plus 30% (at least 4 more), never fewer than the SCF used. Must be above the number of occupied bands.",
+        "minimum": 1,
+        "ui_widget": "number_input"
+      },
+      "nproc": {
+        "type": "integer",
+        "title": "Number of MPI Processes",
+        "description": "(Optional) MPI processes for pw.x, dos.x and projwfc.x. Leave empty to use one per requested CPU; processes x threads cannot exceed the CPU request.",
+        "minimum": 1
+      },
+      "threads": {
+        "type": "integer",
+        "title": "OpenMP Threads per Process",
+        "description": "(Optional) Threads per MPI process. Leave empty or set 1 for pure MPI (recommended).",
+        "minimum": 1
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This calculation runs on CPU only.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution. The SCF folder is copied once per calculation, so allow about three times its size.",
+        "default": 5,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440
+      }
+    },
+    "required": [
+      "scf_outdir",
+      "scf_input_file",
+      "calculation",
+      "cpu_request",
+      "mem_request",
+      "ephemeral_storage_request",
+      "gpu_request",
+      "timeout_minutes"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "calculation": {
+              "const": "dos"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "bands_params": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "calculation": {
+              "const": "bands"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "dos_params": {
+              "type": "null"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "band_gap_eV": {
+        "type": "number",
+        "title": "Band Gap (eV)",
+        "description": "Smallest gap over every k-point computed (path and DOS mesh); 0 for a metal, empty when no empty band was computed.",
+        "ui_widget": "metric_card"
+      },
+      "gap_type": {
+        "type": "string",
+        "title": "Gap Type",
+        "description": "direct, indirect, metal or unknown.",
+        "ui_widget": "metric_card"
+      },
+      "fermi_energy_eV": {
+        "type": "number",
+        "title": "Fermi Level (eV)",
+        "description": "Fermi level of the SCF (highest occupied level for fixed occupations); the plots are drawn relative to it.",
+        "ui_widget": "metric_card"
+      },
+      "band_structure_plot": {
+        "type": "string",
+        "format": "uri",
+        "title": "Band Structure Plot (.svg)",
+        "description": "Bands along the k-path, relative to the Fermi level.",
+        "ui_widget": "txtv"
+      },
+      "band_structure_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "Band Structure Data (.csv)",
+        "description": "Path distance, k-point, special-point label and every band energy (eV).",
+        "ui_widget": "csv"
+      },
+      "dos_plot": {
+        "type": "string",
+        "format": "uri",
+        "title": "DOS Plot (.svg)",
+        "description": "Total density of states relative to the Fermi level.",
+        "ui_widget": "txtv"
+      },
+      "dos_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "DOS Data (.csv)",
+        "description": "Energy, DOS and integrated DOS.",
+        "ui_widget": "csv"
+      },
+      "pdos_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "Projected DOS Data (.csv)",
+        "description": "Energy, total and one column per element and orbital (for example Si_s, Si_p).",
+        "ui_widget": "csv"
+      },
+      "qe_files": {
+        "type": "string",
+        "format": "uri",
+        "title": "QE Input and Output Files",
+        "description": "Every Quantum ESPRESSO input and output written (bands, nscf, dos.x, projwfc.x).",
+        "ui_widget": "download_link"
+      },
+      "job_metadata": {
+        "type": "string",
+        "format": "uri",
+        "title": "Results Metadata (.json)",
+        "description": "Settings, band edges, every band energy and the DOS and projected-DOS series.",
+        "ui_widget": "txtv"
+      }
+    }
+  },
+  "output_ui_schema": {
+    "band_gap_eV": {
+      "ui:widget": "metric_card",
+      "ui:title": "Band Gap (eV)"
+    },
+    "gap_type": {
+      "ui:widget": "metric_card",
+      "ui:title": "Gap Type"
+    },
+    "fermi_energy_eV": {
+      "ui:widget": "metric_card",
+      "ui:title": "Fermi Level (eV)"
+    },
+    "band_structure_plot": {
+      "ui:widget": "txtv",
+      "ui:title": "Band Structure Plot",
+      "ui:default_visualize": true
+    },
+    "band_structure_csv": {
+      "ui:widget": "csv",
+      "ui:title": "Band Structure Data (.csv)"
+    },
+    "dos_plot": {
+      "ui:widget": "txtv",
+      "ui:title": "Density of States Plot"
+    },
+    "dos_csv": {
+      "ui:widget": "csv",
+      "ui:title": "Density of States Data (.csv)"
+    },
+    "pdos_csv": {
+      "ui:widget": "csv",
+      "ui:title": "Projected DOS Data (.csv)"
+    },
+    "qe_files": {
+      "ui:widget": "download_link",
+      "ui:title": "QE Input and Output Files"
+    },
+    "job_metadata": {
+      "ui:widget": "txtv",
+      "ui:title": "Results Metadata (JSON)"
+    }
+  },
+  "pipeline_constants": {
+    "output_dir": {
+      "value": "./bands_output",
+      "description": "Work folder inside the job."
+    }
+  },
+  "error_codes": {
+    "MISSING_SCF_OUTDIR": {
+      "trigger": "No SCF output folder was given.",
+      "recoverable": true,
+      "field": "scf_outdir",
+      "ui_action": "Highlight scf_outdir. Show: 'Upload the output folder of a finished pw.x SCF run.'"
+    },
+    "MISSING_SCF_INPUT_FILE": {
+      "trigger": "No SCF input file was given.",
+      "recoverable": true,
+      "field": "scf_input_file",
+      "ui_action": "Highlight scf_input_file. Show: 'Upload the pw.x input file of the same SCF run.'"
+    },
+    "INVALID_SCF_OUTDIR": {
+      "trigger": "The folder has no single <prefix>.save folder or no readable pw.x results.",
+      "recoverable": true,
+      "field": "scf_outdir",
+      "ui_action": "Highlight scf_outdir. Show: 'The SCF output folder must hold the .save folder of exactly one pw.x run.'"
+    },
+    "INVALID_SCF_INPUT_FILE": {
+      "trigger": "The file could not be read as a pw.x input.",
+      "recoverable": true,
+      "field": "scf_input_file",
+      "ui_action": "Highlight scf_input_file. Show: 'The SCF input file could not be read as a pw.x input.'"
+    },
+    "SCF_INPUT_NOT_SCF": {
+      "trigger": "The input file is not calculation = 'scf' (for example a relaxation).",
+      "recoverable": true,
+      "field": "scf_input_file",
+      "ui_action": "Highlight scf_input_file. Show: 'Upload the input of an SCF run; run an SCF on a relaxed structure first.'"
+    },
+    "UNSUPPORTED_SCF_KPOINTS": {
+      "trigger": "The SCF used K_POINTS gamma.",
+      "recoverable": true,
+      "field": "scf_input_file",
+      "ui_action": "Highlight scf_input_file. Show: 'Run the SCF with an automatic k-mesh.'"
+    },
+    "SCF_FILES_MISMATCH": {
+      "trigger": "The input file and the output folder have different numbers of atoms.",
+      "recoverable": true,
+      "field": "scf_input_file",
+      "ui_action": "Highlight scf_input_file. Show: 'The SCF input file and output folder must belong to the same run.'"
+    },
+    "MISSING_PSEUDOPOTENTIALS": {
+      "trigger": "A pseudopotential named in the input is not in the .save folder.",
+      "recoverable": true,
+      "field": "scf_outdir",
+      "ui_action": "Highlight scf_outdir. Show: 'Use the complete output folder of the same pw.x run.'"
+    },
+    "INVALID_KPATH": {
+      "trigger": "The k-path has invalid characters or a special point the lattice does not have.",
+      "recoverable": true,
+      "field": "bands_params",
+      "ui_action": "Highlight bands_params. Show: 'Use special-point letters of this lattice, or leave the path empty.'"
+    },
+    "INVALID_BANDS_PARAMETERS": {
+      "trigger": "The number of path k-points is outside 20-2000.",
+      "recoverable": true,
+      "field": "bands_params",
+      "ui_action": "Highlight bands_params. Show: 'Set the k-points along the path between 20 and 2000.'"
+    },
+    "INVALID_DOS_PARAMETERS": {
+      "trigger": "The DOS k-mesh, energy step or projection setting is invalid.",
+      "recoverable": true,
+      "field": "dos_params",
+      "ui_action": "Highlight dos_params. Show: 'Use three whole numbers for the mesh and an energy step from 0.001 to 1 eV.'"
+    },
+    "INVALID_NBND": {
+      "trigger": "The number of bands is not a positive whole number or does not exceed the occupied bands.",
+      "recoverable": true,
+      "field": "nbnd",
+      "ui_action": "Highlight nbnd. Show: 'Set more bands than occupied bands, or leave it empty.'"
+    },
+    "INVALID_PARALLEL_SETTINGS": {
+      "trigger": "Process or thread counts are not positive whole numbers.",
+      "recoverable": true,
+      "field": "nproc",
+      "ui_action": "Highlight nproc. Show: 'Use positive whole numbers for processes and threads.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "Invalid resources, a GPU request, or processes x threads above the CPU request.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight cpu_request. Show: 'Request CPUs only and keep processes x threads within the CPU request.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Malformed checkpoint settings.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show: 'Checkpoint settings are invalid.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "scf_outdir",
+      "scf_input_file",
+      "calculation",
+      "bands_params",
+      "dos_params",
+      "nbnd",
+      "nproc",
+      "threads",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "scf_outdir": {
+        "width": "full"
+      },
+      "scf_input_file": {
+        "width": "full"
+      },
+      "calculation": {
+        "width": "full"
+      },
+      "bands_params": {
+        "width": "full",
+        "visible_when": {
+          "calculation": [
+            "bands_and_dos",
+            "bands"
+          ]
+        }
+      },
+      "dos_params": {
+        "width": "full",
+        "visible_when": {
+          "calculation": [
+            "bands_and_dos",
+            "dos"
+          ]
+        }
+      },
+      "nbnd": {
+        "width": "half"
+      },
+      "nproc": {
+        "width": "half"
+      },
+      "threads": {
+        "width": "half"
+      },
+      "cpu_request": {
+        "width": "half"
+      },
+      "mem_request": {
+        "width": "half"
+      },
+      "gpu_request": {
+        "width": "half"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": []
+}

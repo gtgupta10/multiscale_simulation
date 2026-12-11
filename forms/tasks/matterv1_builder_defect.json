@@ -1,0 +1,524 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "task_name": "matterv1_builder_defect.builder_defect_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Builder",
+    "display_name": "Point Defect Builder",
+    "description": "Generates point defects in a slab or crystal structure: symmetrically inequivalent vacancies, substitutions, and interstitials at a chosen position or at automatically found voids. Every selected defect family is generated, and each defect structure is written in the requested file formats.",
+    "ui_type": "wizard",
+    "doc_link": ""
+  },
+  "ui_groups": [
+    {
+      "id": "host_structure",
+      "title": "Host Structure",
+      "description": "Upload the slab or crystal to place defects in.",
+      "icon": "box",
+      "fields": [
+        "input_file"
+      ]
+    },
+    {
+      "id": "defect_families",
+      "title": "Defect Families",
+      "description": "Choose which defect families to generate and configure each one. Every selected family runs.",
+      "icon": "filter",
+      "fields": [
+        "include_vacancies",
+        "vacancy_params",
+        "include_substitutions",
+        "sub_params",
+        "include_interstitials",
+        "int_params"
+      ]
+    },
+    {
+      "id": "output_settings",
+      "title": "Output Files",
+      "description": "File naming and formats for the generated defects.",
+      "icon": "settings",
+      "fields": [
+        "out_config"
+      ]
+    },
+    {
+      "id": "resources",
+      "title": "Compute & Resources",
+      "description": "Specify the computational resources and maximum run time for the job.",
+      "icon": "cpu",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "ephemeral_storage_request",
+        "gpu_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Host Structure File",
+        "description": "Slab or crystal structure to place defects in (POSCAR, CIF or extxyz).",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.vasp,.xyz,.extxyz"
+      },
+      "include_vacancies": {
+        "type": "string",
+        "title": "Generate Vacancies?",
+        "description": "Remove one atom per defect structure.",
+        "default": "yes",
+        "enum": [
+          "yes",
+          "no"
+        ],
+        "enumNames": [
+          "Yes",
+          "No"
+        ],
+        "ui_widget": "radio"
+      },
+      "vacancy_params": {
+        "type": "object",
+        "title": "Vacancy Settings",
+        "description": "Generate one vacancy per symmetrically inequivalent site, or at chosen positions.",
+        "required": [],
+        "properties": {
+          "species": {
+            "type": "string",
+            "title": "Element to Remove",
+            "description": "Element symbol to remove, for example Ti. Leave empty for every element.",
+            "default": ""
+          },
+          "n_jobs": {
+            "type": "integer",
+            "title": "Maximum Vacancies",
+            "description": "Largest number of inequivalent sites to use; 0 uses every site.",
+            "default": 0,
+            "minimum": 0
+          },
+          "charge_states": {
+            "type": "string",
+            "title": "Charge States",
+            "description": "Comma-separated whole-number charge states recorded with each defect, for example 0,-1,-2.",
+            "default": "0",
+            "pattern": "^\\s*-?\\d+(\\s*,\\s*-?\\d+)*\\s*$"
+          },
+          "tol": {
+            "type": "number",
+            "title": "Symmetry Tolerance (Å)",
+            "description": "Distance tolerance used to decide which sites are equivalent.",
+            "default": 0.1,
+            "exclusiveMinimum": 0
+          },
+          "frac_coords": {
+            "type": "string",
+            "title": "Target Positions",
+            "description": "Optional fractional positions a,b,c separated by semicolons. The atom nearest to each position is removed. Leave empty to use every inequivalent site.",
+            "pattern": "^\\s*(-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*;?\\s*)*$",
+            "ui_placeholder": "0,0,0.3; 0.5,0.5,0.45"
+          }
+        },
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "include_substitutions": {
+        "type": "string",
+        "title": "Generate Substitutions?",
+        "description": "Replace one atom per defect structure with another element.",
+        "default": "no",
+        "enum": [
+          "yes",
+          "no"
+        ],
+        "enumNames": [
+          "Yes",
+          "No"
+        ],
+        "ui_widget": "radio"
+      },
+      "sub_params": {
+        "type": "object",
+        "title": "Substitution Settings",
+        "description": "Replace an element with another one, one inequivalent site per defect structure, or at chosen positions.",
+        "required": [],
+        "properties": {
+          "species": {
+            "type": "string",
+            "title": "Element to Replace",
+            "description": "Host element symbol to replace, for example Al.",
+            "default": "Al"
+          },
+          "sub_species": {
+            "type": "string",
+            "title": "Substituting Element",
+            "description": "Element symbol placed on the site, for example Mg.",
+            "default": "Mg"
+          },
+          "n_jobs": {
+            "type": "integer",
+            "title": "Maximum Substitutions",
+            "description": "Largest number of inequivalent sites to use; 0 uses every site.",
+            "default": 0,
+            "minimum": 0
+          },
+          "charge_states": {
+            "type": "string",
+            "title": "Charge States",
+            "description": "Comma-separated whole-number charge states recorded with each defect, for example 0,1.",
+            "default": "0",
+            "pattern": "^\\s*-?\\d+(\\s*,\\s*-?\\d+)*\\s*$"
+          },
+          "tol": {
+            "type": "number",
+            "title": "Symmetry Tolerance (Å)",
+            "description": "Distance tolerance used to decide which sites are equivalent.",
+            "default": 0.1,
+            "exclusiveMinimum": 0
+          },
+          "frac_coords": {
+            "type": "string",
+            "title": "Target Positions",
+            "description": "Optional fractional positions a,b,c separated by semicolons. The atom nearest to each position is replaced. Leave empty to use every inequivalent site.",
+            "pattern": "^\\s*(-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*;?\\s*)*$",
+            "ui_placeholder": "0.33,0.33,0.4"
+          }
+        },
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "include_interstitials": {
+        "type": "string",
+        "title": "Generate Interstitials?",
+        "description": "Insert one extra atom per defect structure.",
+        "default": "no",
+        "enum": [
+          "yes",
+          "no"
+        ],
+        "enumNames": [
+          "Yes",
+          "No"
+        ],
+        "ui_widget": "radio"
+      },
+      "int_params": {
+        "type": "object",
+        "title": "Interstitial Settings",
+        "description": "Insert an atom at one chosen position, or at automatically found voids between host atoms.",
+        "required": [],
+        "properties": {
+          "int_species": {
+            "type": "string",
+            "title": "Element to Insert",
+            "description": "Element symbol to insert, for example H, O, Li or N.",
+            "default": "H"
+          },
+          "frac_coords": {
+            "type": "string",
+            "title": "Insertion Position",
+            "description": "Optional single fractional position x,y,z. Leave empty to insert at every automatically found void instead.",
+            "pattern": "^\\s*-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*,\\s*-?[0-9.eE+-]+\\s*$",
+            "ui_placeholder": "0.5,0.5,0.75"
+          },
+          "n_jobs": {
+            "type": "integer",
+            "title": "Maximum Interstitials",
+            "description": "Largest number of automatically found voids to use; 0 uses every void.",
+            "default": 0,
+            "minimum": 0
+          },
+          "min_dist": {
+            "type": "number",
+            "title": "Minimum Distance to Host (Å)",
+            "description": "Automatic voids closer than this to any host atom are skipped.",
+            "default": 1.0,
+            "minimum": 0
+          },
+          "charge_states": {
+            "type": "string",
+            "title": "Charge States",
+            "description": "Comma-separated whole-number charge states recorded with each defect, for example 0,1.",
+            "default": "0",
+            "pattern": "^\\s*-?\\d+(\\s*,\\s*-?\\d+)*\\s*$"
+          }
+        },
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "out_config": {
+        "type": "object",
+        "title": "Output Files",
+        "description": "File naming and formats for the generated defects.",
+        "required": [],
+        "properties": {
+          "output_prefix": {
+            "type": "string",
+            "title": "File Name Prefix",
+            "description": "Prefix for every output file name; no path separators.",
+            "default": "defect",
+            "maxLength": 128,
+            "pattern": "^[^/\\\\]+$"
+          },
+          "output_formats": {
+            "type": "string",
+            "title": "Output Formats",
+            "description": "Comma-separated formats from extxyz, xyz, vasp and cif. CIF is always written.",
+            "default": "extxyz,vasp,cif"
+          }
+        }
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This builder runs on CPU only.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "input_file",
+      "include_vacancies",
+      "include_substitutions",
+      "include_interstitials",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "primary_defect_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Defect Structure (CIF)",
+        "description": "First generated defect structure, shown in the structure viewer.",
+        "ui_widget": "matterviz"
+      },
+      "additional_files": {
+        "type": "object",
+        "title": "Additional Defect Files",
+        "description": "Every other requested format and every other generated defect.",
+        "additionalProperties": {
+          "type": "string",
+          "format": "uri",
+          "ui_widget": "matterviz"
+        }
+      },
+      "defect_metadata": {
+        "type": "string",
+        "format": "uri",
+        "title": "Defect Details",
+        "description": "JSON list with type, formula, site, space group, cell and file names for each defect.",
+        "ui_widget": "txtv"
+      },
+      "host_formula": {
+        "type": "string",
+        "title": "Host Formula",
+        "description": "Reduced chemical formula of the host structure.",
+        "ui_widget": "metric_card"
+      },
+      "n_defects": {
+        "type": "integer",
+        "title": "Defects Generated",
+        "description": "Total number of defect structures generated.",
+        "ui_widget": "metric_card"
+      },
+      "defect_type": {
+        "type": "string",
+        "title": "Defect Families",
+        "description": "Defect families generated, joined with + when several were selected.",
+        "ui_widget": "metric_card"
+      }
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "MISSING_INPUT_FILE": {
+      "trigger": "No host structure file was submitted.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight Host Structure File. Show: 'Upload a host structure file before generating defects.'"
+    },
+    "INVALID_INPUT_STRUCTURE": {
+      "trigger": "The uploaded file could not be read as a structure, or it has no atoms.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight Host Structure File. Show: 'The input structure could not be read. Upload a POSCAR, CIF or extxyz file.'"
+    },
+    "NO_DEFECT_MODE": {
+      "trigger": "No defect family was selected.",
+      "recoverable": true,
+      "field": "include_vacancies",
+      "ui_action": "Highlight the Defect Families step. Show: 'Select at least one of vacancies, substitutions or interstitials.'"
+    },
+    "INVALID_VACANCY_PARAMETERS": {
+      "trigger": "A vacancy setting is out of range or malformed, or the element to remove at a target position is not in the structure.",
+      "recoverable": true,
+      "field": "vacancy_params",
+      "ui_action": "Highlight Vacancy Settings and show the returned message."
+    },
+    "INVALID_SUBSTITUTION_PARAMETERS": {
+      "trigger": "A substitution setting is out of range or malformed, the substituting element is unknown, or the element to replace at a target position is not in the structure.",
+      "recoverable": true,
+      "field": "sub_params",
+      "ui_action": "Highlight Substitution Settings and show the returned message."
+    },
+    "INVALID_INTERSTITIAL_PARAMETERS": {
+      "trigger": "An interstitial setting is out of range or malformed, or the element to insert is unknown.",
+      "recoverable": true,
+      "field": "int_params",
+      "ui_action": "Highlight Interstitial Settings and show the returned message."
+    },
+    "INVALID_OUTPUT_CONFIG": {
+      "trigger": "The file name prefix is empty, too long or contains a path separator.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight Output Files. Show: 'Use a short file name prefix with no slashes.'"
+    },
+    "NO_DEFECTS_GENERATED": {
+      "trigger": "The settings produced no defect structure, for example an element that is not present in the structure.",
+      "recoverable": true,
+      "field": "include_vacancies",
+      "ui_action": "Show: 'No defect structures were generated. Check the element names and settings.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "CPU, memory, storage or GPU request is not a valid whole number, or a GPU was requested.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight Compute & Resources and show the returned message."
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic saving settings are invalid. The form does not offer these settings.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show the returned message."
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "input_file",
+      "include_vacancies",
+      "vacancy_params",
+      "include_substitutions",
+      "sub_params",
+      "include_interstitials",
+      "int_params",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "ephemeral_storage_request",
+      "gpu_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "input_file": {
+        "width": "full"
+      },
+      "include_vacancies": {
+        "width": "full"
+      },
+      "vacancy_params": {
+        "width": "full",
+        "visible_when": {
+          "include_vacancies": [
+            "yes"
+          ]
+        }
+      },
+      "include_substitutions": {
+        "width": "full"
+      },
+      "sub_params": {
+        "width": "full",
+        "visible_when": {
+          "include_substitutions": [
+            "yes"
+          ]
+        }
+      },
+      "include_interstitials": {
+        "width": "full"
+      },
+      "int_params": {
+        "width": "full",
+        "visible_when": {
+          "include_interstitials": [
+            "yes"
+          ]
+        }
+      },
+      "out_config": {
+        "width": "full"
+      },
+      "cpu_request": {
+        "width": "half"
+      },
+      "mem_request": {
+        "width": "half"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "gpu_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": [
+    "include_vacancies",
+    "include_substitutions",
+    "include_interstitials"
+  ]
+}

@@ -1,0 +1,397 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "task_name": "matterv1_workfunction_qe.wf_postprocessing_wf_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Quantum Simulation",
+    "display_name": "QE Work Function",
+    "description": "Compute the work function of a slab from a finished Quantum ESPRESSO SCF run: pp.x extracts the electrostatic potential, average.x averages it along z, and the work function is the vacuum level minus the Fermi energy. Returns the value, an interactive potential plot and all input and log files.",
+    "doc_link": "dft/workfunction_qe.html",
+    "ui_type": "wizard"
+  },
+  "ui_groups": [
+    {
+      "id": "scf_results",
+      "title": "SCF Results",
+      "description": "Provide the finished slab SCF run the work function is computed from.",
+      "icon": "database",
+      "fields": [
+        "scf_outdir",
+        "scf_pw_out",
+        "scf_prefix",
+        "cell_c_ang"
+      ]
+    },
+    {
+      "id": "potential_averaging",
+      "title": "Potential & Averaging",
+      "description": "Choose the potential and how it is averaged along z.",
+      "icon": "sliders",
+      "fields": [
+        "plot_num",
+        "macroscopic_average_window",
+        "n_layers_estimated"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Hardware Resources",
+      "description": "Configure parallel processes and compute resources for the job.",
+      "icon": "cpu",
+      "fields": [
+        "nproc",
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "scf_outdir": {
+        "type": "string",
+        "format": "uri",
+        "title": "SCF Output Folder",
+        "description": "The output folder (outdir) of a finished Quantum ESPRESSO SCF run of the slab. It must contain the <prefix>.save folder with the converged charge density.",
+        "ui_widget": "directory_upload",
+        "ui_multiple": true
+      },
+      "scf_pw_out": {
+        "type": "string",
+        "format": "uri",
+        "title": "SCF Output File (.pwo)",
+        "description": "The pw.x output of the same SCF run. The Fermi energy is read from it, so the run must report one (use smearing).",
+        "ui_widget": "file_upload",
+        "ui_accept": ".pwo,.out,.txt"
+      },
+      "scf_prefix": {
+        "type": "string",
+        "title": "SCF Prefix",
+        "description": "The prefix used by the SCF run (for example pwscf). Letters, digits, '.', '_' and '-' only.",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$",
+        "ui_widget": "text_input",
+        "ui_placeholder": "e.g. pwscf"
+      },
+      "cell_c_ang": {
+        "type": "number",
+        "title": "Cell Length c (Å)",
+        "description": "Length of the slab cell along c, including the vacuum, in Angstrom. Used for the planar average.",
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "plot_num": {
+        "type": "integer",
+        "title": "Potential Type (plot_num)",
+        "description": "Quantity extracted by pp.x. 11 is the total electrostatic potential (bare + Hartree + exchange-correlation), the standard choice for locating the vacuum level.",
+        "default": 11,
+        "minimum": 0,
+        "ui_widget": "number_input"
+      },
+      "macroscopic_average_window": {
+        "type": "number",
+        "title": "Averaging Window (Å)",
+        "description": "Optional macroscopic averaging window in Angstrom, ideally one interlayer spacing. Leave empty to use the cell length divided by the number of layers.",
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "n_layers_estimated": {
+        "type": "integer",
+        "title": "Number of Atomic Layers",
+        "description": "Optional number of atomic layers, used only when no averaging window is given. Leave empty to estimate it from the SCF output.",
+        "minimum": 1,
+        "ui_widget": "number_input"
+      },
+      "nproc": {
+        "type": "integer",
+        "title": "pp.x Processes",
+        "description": "Number of parallel processes for pp.x; at most the CPUs requested. average.x always runs on one process.",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 5,
+        "ui_widget": "number_input"
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This calculation runs on CPUs only, so it must be 0.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "scf_outdir",
+      "scf_pw_out",
+      "scf_prefix",
+      "cell_c_ang",
+      "plot_num",
+      "nproc",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "work_function_eV": {
+        "type": "number",
+        "title": "Work Function (eV)",
+        "description": "Work function: vacuum level minus Fermi energy, in eV.",
+        "ui_widget": "metric_card"
+      },
+      "work_function_html": {
+        "type": "string",
+        "format": "uri",
+        "title": "Planar-Averaged Potential Plot",
+        "description": "Interactive plot of the planar-averaged potential along z with the Fermi level, the vacuum level and the window used to find it.",
+        "ui_widget": "txtv"
+      },
+      "work_function_result": {
+        "type": "string",
+        "format": "uri",
+        "title": "Work Function Summary (.txt)",
+        "description": "Fermi energy, vacuum level and work function in eV.",
+        "ui_widget": "txtv"
+      },
+      "job_metadata": {
+        "type": "string",
+        "format": "uri",
+        "title": "Run Summary",
+        "description": "Settings, results and run status (success, and the stage and reason if the run stopped early).",
+        "ui_widget": "txtv"
+      },
+      "pp_input": {
+        "type": "string",
+        "format": "uri",
+        "title": "pp.x Input",
+        "description": "Generated pp.x input file.",
+        "ui_widget": "txtv"
+      },
+      "pp_output": {
+        "type": "string",
+        "format": "uri",
+        "title": "pp.x Log",
+        "description": "Full pp.x output.",
+        "ui_widget": "txtv"
+      },
+      "average_input": {
+        "type": "string",
+        "format": "uri",
+        "title": "average.x Input",
+        "description": "Generated average.x input file.",
+        "ui_widget": "txtv"
+      },
+      "average_output": {
+        "type": "string",
+        "format": "uri",
+        "title": "average.x Log",
+        "description": "Full average.x output.",
+        "ui_widget": "txtv"
+      }
+    }
+  },
+  "pipeline_constants": {
+    "output_dir": {
+      "value": "wf_pp",
+      "description": "Fixed working folder for the generated files."
+    },
+    "output_prefix": {
+      "value": "wf",
+      "description": "Fixed file-name prefix setting; the generated files are named after the SCF prefix."
+    },
+    "write_metadata": {
+      "value": true,
+      "description": "The run summary file is always written."
+    },
+    "pp_exe": {
+      "value": "pp.x",
+      "description": "The Quantum ESPRESSO post-processing program; no other program is accepted."
+    },
+    "average_exe": {
+      "value": "average.x",
+      "description": "The Quantum ESPRESSO planar-averaging program; no other program is accepted."
+    }
+  },
+  "error_codes": {
+    "MISSING_SCF_INPUT": {
+      "trigger": "The SCF output folder, the SCF output file, the SCF prefix or the cell length was not provided.",
+      "recoverable": true,
+      "field": "scf_outdir",
+      "ui_action": "Highlight the SCF Results step. Show: 'Provide the SCF output folder, the SCF output file, the SCF prefix and the cell length.'"
+    },
+    "INVALID_SCF_PREFIX": {
+      "trigger": "The SCF prefix contains characters other than letters, digits, '.', '_' or '-'.",
+      "recoverable": true,
+      "field": "scf_prefix",
+      "ui_action": "Highlight SCF Prefix. Show: 'Use the plain prefix of the SCF run, for example pwscf.'"
+    },
+    "SCF_PREFIX_MISMATCH": {
+      "trigger": "The SCF output folder has no <prefix>.save folder for the given prefix.",
+      "recoverable": true,
+      "field": "scf_prefix",
+      "ui_action": "Highlight SCF Prefix. Show: 'The SCF output folder has no data for this prefix. Use the prefix of the run that wrote the folder.'"
+    },
+    "INVALID_CELL_LENGTH": {
+      "trigger": "The cell length c is not a positive number.",
+      "recoverable": true,
+      "field": "cell_c_ang",
+      "ui_action": "Highlight Cell Length c. Show: 'Enter the cell length along c in Angstrom.'"
+    },
+    "MISSING_FERMI_ENERGY": {
+      "trigger": "The SCF output file reports no Fermi energy (the run did not finish, or did not use smearing).",
+      "recoverable": true,
+      "field": "scf_pw_out",
+      "ui_action": "Highlight SCF Output File. Show: 'The SCF output has no Fermi energy. Use the output of a finished SCF run with smearing.'"
+    },
+    "INVALID_SCF_OUTPUT": {
+      "trigger": "The SCF output file is not a readable text file.",
+      "recoverable": true,
+      "field": "scf_pw_out",
+      "ui_action": "Highlight SCF Output File. Show: 'Upload the text output of the pw.x SCF run.'"
+    },
+    "INVALID_PP_SETTINGS": {
+      "trigger": "The potential type (plot_num) is not a whole number of at least 0.",
+      "recoverable": true,
+      "field": "plot_num",
+      "ui_action": "Highlight Potential Type. Show: 'Enter a whole number; 11 is the total electrostatic potential.'"
+    },
+    "INVALID_AVERAGE_SETTINGS": {
+      "trigger": "The averaging window is not a positive number, or the number of layers is not a whole number of at least 1.",
+      "recoverable": true,
+      "field": "macroscopic_average_window",
+      "ui_action": "Highlight the averaging settings. Show: 'The window must be a positive length in Angstrom and the number of layers at least 1.'"
+    },
+    "INVALID_PARALLEL_SETTINGS": {
+      "trigger": "The number of pp.x processes is below 1 or above the CPUs requested.",
+      "recoverable": true,
+      "field": "nproc",
+      "ui_action": "Highlight pp.x Processes. Show: 'Use between 1 and the number of requested CPUs.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU, memory or storage below 1, or any GPU requested.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the hardware step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1, and GPU must be 0.'"
+    },
+    "INVALID_OUTPUT_SETTINGS": {
+      "trigger": "The output folder is empty, absolute or leaves the run folder. Not reachable from the form, which uses a fixed folder.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The output folder setting is not valid.'"
+    },
+    "INVALID_EXECUTABLE": {
+      "trigger": "A program other than pp.x or average.x was requested. Not reachable from the form, which always sends pp.x and average.x.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'Only pp.x and average.x can be used for this calculation.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic saving of partial results was requested with a value that is not true or false, or with an interval that is not a whole number of minutes of at least 1. Not reachable from the form, which does not offer it.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The setting for saving progress is not valid. The interval must be a whole number of minutes, at least 1.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "scf_outdir",
+      "scf_pw_out",
+      "scf_prefix",
+      "cell_c_ang",
+      "plot_num",
+      "macroscopic_average_window",
+      "n_layers_estimated",
+      "nproc",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "scf_outdir": {
+        "width": "full"
+      },
+      "scf_pw_out": {
+        "width": "full"
+      },
+      "scf_prefix": {
+        "width": "half"
+      },
+      "cell_c_ang": {
+        "width": "half"
+      },
+      "plot_num": {
+        "width": "full"
+      },
+      "macroscopic_average_window": {
+        "width": "half"
+      },
+      "n_layers_estimated": {
+        "width": "half"
+      },
+      "nproc": {
+        "width": "full"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": []
+}

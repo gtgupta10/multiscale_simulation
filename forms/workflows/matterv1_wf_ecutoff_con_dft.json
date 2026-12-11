@@ -1,0 +1,982 @@
+{
+  "manifest_version": "1.3",
+  "execution": {
+    "workflow_name": "matterv1_wf_ecutoff_con_dft.ecutoff_con_dft_wf",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Quantum Simulation",
+    "subcategory": "Planewave DFT",
+    "display_name": "Plane-Wave Cutoff Convergence Test",
+    "description": "Automated parallel plane-wave cutoff (ecutwfc) convergence test. Scans a range of cutoffs at a fixed k-mesh, computes the SCF energy for each, and recommends the smallest cutoff for which total energy per atom is converged within the given threshold.",
+    "doc_link": "quantum-simulation/planewave-dft/dft-energy-cutoff-convergence.html",
+    "ui_type": "wizard"
+  },
+  "ui_groups": [
+    {
+      "id": "structure_kpoints_scan",
+      "title": "Structure, K-Mesh & Cutoff Scan",
+      "description": "Upload the structure, define the fixed k-mesh held constant during the scan, and set the ecutwfc range to test.",
+      "icon": "molecule",
+      "fields": [
+        "input_file",
+        "structure_type",
+        "fixed_kmesh",
+        "koffset",
+        "start_ecutwfc",
+        "end_ecutwfc",
+        "step_ecutwfc",
+        "dual_ratio",
+        "conv_thr_meV_per_atom"
+      ]
+    },
+    {
+      "id": "qe_parameters",
+      "title": "Quantum ESPRESSO Parameters",
+      "description": "Configure pseudopotentials and the QE namelist parameters used for every cutoff point in the scan, and the parallelization of each SCF.",
+      "icon": "settings",
+      "fields": [
+        "registry.pseudopotentials_map",
+        "pseudo_dir",
+        "control_params",
+        "system_params",
+        "electrons_params",
+        "ions_params",
+        "cell_params",
+        "advanced_parameters",
+        "nproc",
+        "nk",
+        "nd",
+        "threads"
+      ]
+    },
+    {
+      "id": "hardware_resources",
+      "title": "Hardware Resources",
+      "description": "Compute resources for each SCF of the scan, and the run's time limit.",
+      "icon": "cpu",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Upload Structure File (CIF / POSCAR / XSF)",
+        "description": "Accepted formats: .cif, .poscar, .xsf, .vasp. The structure is parsed directly by ASE and must have a periodic cell.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.xsf,.vasp"
+      },
+      "structure_type": {
+        "type": "string",
+        "title": "Structure Type",
+        "description": "Label for whether this structure is bulk or a slab. This is recorded as metadata alongside the results — it does not automatically modify the fixed k-mesh below; for slabs, set Kz to 1 yourself in Fixed K-Mesh.",
+        "enum": [
+          "auto",
+          "bulk",
+          "slab"
+        ],
+        "enumNames": [
+          "Auto-Detect",
+          "Bulk (3D)",
+          "Slab/Surface (2D)"
+        ],
+        "default": "auto",
+        "ui_widget": "radio"
+      },
+      "fixed_kmesh": {
+        "type": "string",
+        "title": "Fixed K-Mesh (kx,ky,kz)",
+        "description": "Comma-separated Monkhorst-Pack mesh, e.g. \"6,6,6\", held fixed for every cutoff point in the scan. For slabs, manually set kz to 1.",
+        "default": "6,6,6",
+        "ui_placeholder": "e.g., 6,6,6"
+      },
+      "koffset": {
+        "type": "string",
+        "title": "K-Mesh Offset",
+        "description": "Monkhorst-Pack grid shift along each axis, format \"kx,ky,kz\". Use \"0,0,0\" for a Gamma-centered mesh.",
+        "default": "0,0,0",
+        "ui_placeholder": "e.g., 0,0,0"
+      },
+      "start_ecutwfc": {
+        "type": "number",
+        "title": "Scan Start — ecutwfc (Ry)",
+        "description": "Smallest wavefunction cutoff to test.",
+        "default": 30,
+        "exclusiveMinimum": 0
+      },
+      "end_ecutwfc": {
+        "type": "number",
+        "title": "Scan End — ecutwfc (Ry)",
+        "description": "Largest wavefunction cutoff to test.",
+        "default": 100,
+        "exclusiveMinimum": 0
+      },
+      "step_ecutwfc": {
+        "type": "number",
+        "title": "Scan Step (Ry)",
+        "description": "Increment between successive ecutwfc values. The scan may have 2 to 20 cutoffs.",
+        "default": 10,
+        "exclusiveMinimum": 0
+      },
+      "dual_ratio": {
+        "type": "number",
+        "title": "Dual Ratio (ecutrho / ecutwfc)",
+        "description": "ecutrho is computed as dual_ratio × ecutwfc at every scan point. Use 4 for norm-conserving pseudopotentials; 8-12 for ultrasoft/PAW pseudopotentials.",
+        "default": 8,
+        "exclusiveMinimum": 0
+      },
+      "conv_thr_meV_per_atom": {
+        "type": "number",
+        "title": "Convergence Threshold (meV/atom)",
+        "description": "The smallest ecutwfc past which all higher cutoffs stay within this energy-per-atom change is recommended. Typical: 1 meV/atom (tight: 0.5).",
+        "default": 1
+      },
+      "registry.pseudopotentials_map": {
+        "type": "object",
+        "title": "Pseudopotential Map",
+        "description": "Map each element symbol to its UPF filename (e.g. {\"Si\": \"Si.pbe-n-kjpaw_psl.1.0.0.UPF\"}). For compounds, include all constituent elements.",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {}
+      },
+      "pseudo_dir": {
+        "type": "string",
+        "format": "uri",
+        "title": "Pseudopotentials Directory",
+        "description": "Optional custom repository for resolving UPF files.",
+        "ui_widget": "directory_upload"
+      },
+      "control_params": {
+        "type": "object",
+        "title": "CONTROL Parameters",
+        "description": "Controls the overall calculation behavior: convergence thresholds, output verbosity, and restart mode. Calculation mode is always forced to SCF for this scan.",
+        "properties": {
+          "restart_mode": {
+            "type": "string",
+            "title": "Restart Mode",
+            "description": "from_scratch: start fresh. restart: continue from previous outdir.",
+            "enum": [
+              "from_scratch",
+              "restart"
+            ],
+            "enumNames": [
+              "From Scratch",
+              "Restart from Previous Run"
+            ],
+            "default": "from_scratch",
+            "ui_widget": "select"
+          },
+          "verbosity": {
+            "type": "string",
+            "title": "Output Verbosity",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "enumNames": [
+              "Low (default)",
+              "High (debugging)"
+            ],
+            "default": "low",
+            "ui_widget": "select"
+          },
+          "wf_collect": {
+            "type": "boolean",
+            "title": "Collect Wavefunctions",
+            "description": "Write wavefunctions to disk. Required for post-processing and continuation jobs.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "tstress": {
+            "type": "boolean",
+            "title": "Compute Stress Tensor",
+            "description": "Adds modest overhead for SCF.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "tprnfor": {
+            "type": "boolean",
+            "title": "Print Forces",
+            "description": "Print Hellmann-Feynman forces on atoms.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "etot_conv_thr": {
+            "type": "number",
+            "title": "Total Energy Conv. Threshold (Ry/cell)",
+            "description": "Typical: 1e-4 Ry (tight: 1e-5 Ry).",
+            "default": 0.0001
+          },
+          "forc_conv_thr": {
+            "type": "number",
+            "title": "Force Conv. Threshold (Ry/Bohr)",
+            "description": "Typical: 1e-3 Ry/Bohr (tight: 1e-4).",
+            "default": 0.001
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced CONTROL Overrides",
+            "description": "Optional raw key/value overrides merged into the CONTROL namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional CONTROL namelist keys."
+          }
+        },
+        "default": {
+          "restart_mode": "from_scratch",
+          "verbosity": "low",
+          "wf_collect": true,
+          "tstress": true,
+          "tprnfor": true,
+          "etot_conv_thr": 0.0001,
+          "forc_conv_thr": 0.001
+        }
+      },
+      "system_params": {
+        "type": "object",
+        "title": "SYSTEM Parameters",
+        "description": "Controls the electronic structure: exchange-correlation functional, smearing, spin, and DFT+U. ecutwfc/ecutrho here are ignored — they are overridden per scan point.",
+        "properties": {
+          "ecutwfc": {
+            "type": "number",
+            "title": "Wavefunction Cutoff (Ry)",
+            "description": "Overridden per scan point; base value is not used.",
+            "default": 40,
+            "ui_help": "Overridden automatically for each cutoff scan point."
+          },
+          "ecutrho": {
+            "type": "number",
+            "title": "Charge Density Cutoff (Ry)",
+            "description": "Overridden per scan point via the Dual Ratio; base value is not used.",
+            "default": 320
+          },
+          "occupations": {
+            "type": "string",
+            "title": "Occupations",
+            "description": "smearing: metals and systems needing fractional occupations. fixed: insulators/semiconductors (requires correct number of electrons). tetrahedra: accurate DOS for post-processing.",
+            "enum": [
+              "smearing",
+              "fixed",
+              "tetrahedra",
+              "tetrahedra_opt",
+              "from_input"
+            ],
+            "enumNames": [
+              "Smearing (metals, default)",
+              "Fixed (insulators/semiconductors)",
+              "Tetrahedra (accurate DOS)",
+              "Tetrahedra Optimized (Bloechl)",
+              "From Input (manual occupations)"
+            ],
+            "default": "smearing",
+            "ui_widget": "select"
+          },
+          "smearing": {
+            "type": "string",
+            "title": "Smearing Type",
+            "description": "Methfessel-Paxton (mp) or cold smearing (mv) recommended for metals. Gaussian for insulators if smearing is needed.",
+            "enum": [
+              "mp",
+              "mv",
+              "gaussian",
+              "fd",
+              "marzari-vanderbilt",
+              "methfessel-paxton",
+              "fermi-dirac"
+            ],
+            "enumNames": [
+              "Methfessel-Paxton (mp) — recommended metals",
+              "Marzari-Vanderbilt cold smearing (mv)",
+              "Gaussian",
+              "Fermi-Dirac (fd)",
+              "Marzari-Vanderbilt (alias)",
+              "Methfessel-Paxton (alias)",
+              "Fermi-Dirac (alias)"
+            ],
+            "default": "mp",
+            "ui_widget": "select"
+          },
+          "degauss": {
+            "type": "number",
+            "title": "Smearing Width (Ry)",
+            "description": "Broadening width. Too large = unphysical; too small = hard convergence. Typical: 0.01-0.05 Ry for metals.",
+            "default": 0.02
+          },
+          "nspin": {
+            "type": "integer",
+            "title": "Spin Polarization",
+            "description": "1: non-spin-polarized. 2: spin-polarized (collinear). 4: non-collinear / spin-orbit.",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "enumNames": [
+              "1 — Non-spin-polarized",
+              "2 — Spin-polarized (collinear)",
+              "4 — Non-collinear / Spin-orbit (SOC)"
+            ],
+            "default": 1,
+            "ui_widget": "select"
+          },
+          "input_dft": {
+            "type": "string",
+            "title": "DFT Functional Override",
+            "description": "Override the functional embedded in the pseudopotential. Leave blank to use the pseudopotential default.",
+            "enum": [
+              "",
+              "pbe",
+              "pbesol",
+              "bp",
+              "pw91",
+              "lda",
+              "pz",
+              "vwn",
+              "vwn-rpa",
+              "b3lyp",
+              "hf",
+              "hse",
+              "gaup",
+              "scan",
+              "r2scan",
+              "tb09"
+            ],
+            "enumNames": [
+              "— Default (from pseudopotential) —",
+              "PBE (GGA, standard)",
+              "PBEsol (GGA, solids)",
+              "BP (Becke-Perdew)",
+              "PW91 (GGA)",
+              "LDA (generic)",
+              "PZ (Perdew-Zunger LDA)",
+              "VWN (LDA correlation)",
+              "VWN-RPA",
+              "B3LYP (hybrid)",
+              "HF (exact exchange)",
+              "HSE (range-separated hybrid)",
+              "Gaussian-Perdew (GauP)",
+              "SCAN (meta-GGA)",
+              "r2SCAN (regularized meta-GGA)",
+              "TB09 (Tran-Blaha, bandgaps)"
+            ],
+            "default": "",
+            "ui_widget": "select"
+          },
+          "vdw_corr": {
+            "type": "string",
+            "title": "van der Waals Correction",
+            "description": "Add dispersion correction. Grimme-D3 is broadly recommended. Required for 2D materials, molecular adsorption, layered systems.",
+            "enum": [
+              "",
+              "grimme-d2",
+              "grimme-d3",
+              "dft-d3",
+              "ts",
+              "ts-vdw",
+              "tkatchenko-scheffler",
+              "xdm",
+              "ddk"
+            ],
+            "enumNames": [
+              "— None —",
+              "Grimme D2",
+              "Grimme D3 (recommended)",
+              "DFT-D3 (alias for D3)",
+              "Tkatchenko-Scheffler (TS)",
+              "TS-vdW (alias)",
+              "Tkatchenko-Scheffler (alias)",
+              "XDM (exchange-dipole moment)",
+              "DDK (for phonon calculations)"
+            ],
+            "default": "",
+            "ui_widget": "select"
+          },
+          "lda_plus_u": {
+            "type": "boolean",
+            "title": "Enable DFT+U (Hubbard U)",
+            "description": "Apply on-site Coulomb correction for d/f electrons. Required for correlated oxides (NiO, VO2, TiO2 in some cases).",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "Hubbard_U": {
+            "type": "object",
+            "title": "Hubbard U Values (Ry)",
+            "description": "Map element to U value in Ry (e.g. {\"Ti\": 0.294, \"O\": 0.0}). Only used if DFT+U is enabled.",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced SYSTEM Overrides",
+            "description": "Optional raw key/value overrides merged into the SYSTEM namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional SYSTEM namelist keys."
+          }
+        },
+        "default": {
+          "ecutwfc": 40,
+          "ecutrho": 320,
+          "occupations": "smearing",
+          "smearing": "mp",
+          "degauss": 0.02,
+          "nspin": 1,
+          "lda_plus_u": false
+        }
+      },
+      "electrons_params": {
+        "type": "object",
+        "title": "ELECTRONS Parameters",
+        "description": "Controls the SCF self-consistency loop: convergence, charge mixing, and diagonalization algorithm.",
+        "properties": {
+          "conv_thr": {
+            "type": "number",
+            "title": "SCF Convergence Threshold (Ry)",
+            "description": "SCF stops when total energy change < conv_thr. Typical: 1e-6 Ry.",
+            "default": 1e-06
+          },
+          "mixing_beta": {
+            "type": "number",
+            "title": "Charge Mixing Beta",
+            "description": "Fraction of new charge density mixed in each SCF step. Lower (0.1-0.2) for hard cases; higher (0.5-0.7) for simple metals. Default: 0.3.",
+            "default": 0.3
+          },
+          "mixing_mode": {
+            "type": "string",
+            "title": "Charge Mixing Mode",
+            "description": "plain: simple Broyden. TF: Thomas-Fermi (for large unit cells). local-TF: local Thomas-Fermi (for inhomogeneous systems, surfaces).",
+            "enum": [
+              "plain",
+              "TF",
+              "local-TF"
+            ],
+            "enumNames": [
+              "Plain (default, bulk/molecules)",
+              "Thomas-Fermi (large unit cells)",
+              "Local Thomas-Fermi (surfaces, interfaces)"
+            ],
+            "default": "plain",
+            "ui_widget": "select"
+          },
+          "electron_maxstep": {
+            "type": "integer",
+            "title": "Max SCF Iterations",
+            "description": "Maximum number of self-consistency iterations. Increase to 200+ for difficult systems.",
+            "default": 100
+          },
+          "diagonalization": {
+            "type": "string",
+            "title": "Diagonalization Algorithm",
+            "description": "davidson: fast for most systems. cg: more robust for difficult convergence. rmm-davidson: efficient for large systems.",
+            "enum": [
+              "david",
+              "cg",
+              "ppcg",
+              "rmm-davidson"
+            ],
+            "enumNames": [
+              "Davidson (david) — default, fast",
+              "Conjugate Gradient (cg) — robust",
+              "Projected preconditioned CG (ppcg)",
+              "RMM-Davidson — large systems"
+            ],
+            "default": "david",
+            "ui_widget": "select"
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced ELECTRONS Overrides",
+            "description": "Optional raw key/value overrides merged into the ELECTRONS namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional ELECTRONS namelist keys."
+          }
+        },
+        "default": {
+          "conv_thr": 1e-06,
+          "mixing_beta": 0.3,
+          "mixing_mode": "plain",
+          "electron_maxstep": 100,
+          "diagonalization": "david"
+        }
+      },
+      "ions_params": {
+        "type": "object",
+        "title": "IONS Parameters",
+        "description": "Controls ionic minimization algorithm. Not used by this workflow since calculation mode is always forced to SCF; forwarded for advanced/downstream compatibility only.",
+        "properties": {
+          "ion_dynamics": {
+            "type": "string",
+            "title": "Ion Dynamics",
+            "description": "BFGS: quasi-Newton (fast, recommended for most relaxations). damp: damped dynamics. fire: FIRE algorithm (robust for complex PES).",
+            "enum": [
+              "bfgs",
+              "damp",
+              "fire"
+            ],
+            "enumNames": [
+              "BFGS (quasi-Newton) — recommended",
+              "Damped MD (damp)",
+              "FIRE (Fast Inertial Relaxation Engine)"
+            ],
+            "default": "bfgs",
+            "ui_widget": "select"
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced IONS Overrides",
+            "description": "Optional raw key/value overrides merged into the IONS namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional IONS namelist keys."
+          }
+        },
+        "default": {
+          "ion_dynamics": "bfgs"
+        }
+      },
+      "cell_params": {
+        "type": "object",
+        "title": "CELL Parameters",
+        "description": "Controls cell shape/volume optimization. Not used by this workflow since calculation mode is always forced to SCF; forwarded for advanced/downstream compatibility only.",
+        "properties": {
+          "cell_dynamics": {
+            "type": "string",
+            "title": "Cell Dynamics",
+            "description": "bfgs: quasi-Newton (recommended). damp-w: damped Wentzcovitch. damp-pr: damped Parrinello-Rahman.",
+            "enum": [
+              "bfgs",
+              "damp-w",
+              "damp-pr"
+            ],
+            "enumNames": [
+              "BFGS (recommended)",
+              "Damped Wentzcovitch (damp-w)",
+              "Damped Parrinello-Rahman (damp-pr)"
+            ],
+            "default": "bfgs",
+            "ui_widget": "select"
+          },
+          "press": {
+            "type": "number",
+            "title": "Target Pressure (kbar)",
+            "description": "External pressure for vc-relax. 0 = zero pressure (standard). 1 kbar = 0.1 GPa.",
+            "default": 0
+          },
+          "cell_dofree": {
+            "type": "string",
+            "title": "Cell Degrees of Freedom",
+            "description": "Which cell parameters to relax. 'all': fully free. '2Dxy': fix z-axis (for 2D materials/slabs). 'shape': fix volume, optimize shape.",
+            "enum": [
+              "all",
+              "volume",
+              "shape",
+              "2Dxy",
+              "2Dshape",
+              "x",
+              "y",
+              "z",
+              "xy",
+              "xz",
+              "yz",
+              "epitaxial_ab",
+              "epitaxial_ac",
+              "epitaxial_bc"
+            ],
+            "enumNames": [
+              "All (fully relaxed)",
+              "Volume only (fixed shape)",
+              "Shape only (fixed volume)",
+              "2D in-plane (fix z — slabs/2D materials)",
+              "2D shape (fix z-length, relax xy shape)",
+              "x only",
+              "y only",
+              "z only",
+              "xy plane",
+              "xz plane",
+              "yz plane",
+              "Epitaxial: fix a,b (relax c)",
+              "Epitaxial: fix a,c (relax b)",
+              "Epitaxial: fix b,c (relax a)"
+            ],
+            "default": "all",
+            "ui_widget": "select"
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced CELL Overrides",
+            "description": "Optional raw key/value overrides merged into the CELL namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional CELL namelist keys."
+          }
+        },
+        "default": {
+          "cell_dynamics": "bfgs",
+          "press": 0,
+          "cell_dofree": "all"
+        }
+      },
+      "advanced_parameters": {
+        "type": "object",
+        "title": "Additional Advanced Namelist Parameters",
+        "description": "Optional top-level mapping of any extra namelists and key/value overrides.",
+        "additionalProperties": {
+          "type": "object"
+        }
+      },
+      "nproc": {
+        "type": "integer",
+        "title": "Number of MPI Processors",
+        "description": "Total MPI ranks per SCF point. Should divide evenly across nk (k-point pools).",
+        "default": 1
+      },
+      "nk": {
+        "type": "integer",
+        "title": "K-Point Pools (MPI)",
+        "description": "Splits k-points across MPI groups for parallelization. Must divide nproc. Typical: nproc / number_of_kpoints."
+      },
+      "nd": {
+        "type": "integer",
+        "title": "Task Groups (nd)",
+        "description": "(Advanced) Number of task groups for linear algebra. Leave blank unless you know what you are doing."
+      },
+      "threads": {
+        "type": "integer",
+        "title": "OpenMP Threads per Rank",
+        "description": "OMP threads per MPI rank. Set to 1 for pure MPI (recommended for most cases)."
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for each SCF of the scan. 1 runs them on the GPU build of Quantum ESPRESSO.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "input_file",
+      "registry.pseudopotentials_map",
+      "structure_type",
+      "fixed_kmesh",
+      "start_ecutwfc",
+      "end_ecutwfc",
+      "step_ecutwfc",
+      "dual_ratio",
+      "conv_thr_meV_per_atom",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "ecutwfcs": {
+        "type": "array",
+        "title": "Ecutwfc Values Scanned (Ry)",
+        "description": "Wavefunction cutoffs in scan order.",
+        "items": {
+          "type": "number"
+        }
+      },
+      "energies_per_atom_eV": {
+        "type": "array",
+        "title": "Energies per Atom (eV)",
+        "description": "Total energy per atom at each cutoff.",
+        "items": {
+          "type": "number"
+        }
+      },
+      "delta_meV_per_atom": {
+        "type": "array",
+        "title": "Energy Change per Atom (meV)",
+        "description": "Change from the previous cutoff; 0 for the first.",
+        "items": {
+          "type": "number"
+        }
+      },
+      "convergence_data": {
+        "type": "string",
+        "format": "uri",
+        "title": "Convergence Data (JSON)"
+      },
+      "recommended_cutoffs": {
+        "type": "string",
+        "format": "uri",
+        "title": "Recommended Cutoffs (JSON)"
+      },
+      "outputs_archive": {
+        "type": "string",
+        "format": "uri",
+        "title": "Per-Cutoff Outputs Archive",
+        "ui_widget": "download_link",
+        "description": "Folder with the input, output and results metadata of every scan point."
+      }
+    }
+  },
+  "output_ui_schema": {
+    "delta_meV_per_atom": {
+      "ui:classNames": "hidden-element"
+    },
+    "energies_per_atom_eV": {
+      "ui:classNames": "hidden-element"
+    },
+    "ecutwfcs": {
+      "ui:widget": "custom_plot",
+      "ui:title": "Energy per Atom vs Ecutwfc",
+      "ui:options": {
+        "type": "line",
+        "x_source": "ecutwfcs",
+        "y_source": "energies_per_atom_eV"
+      }
+    },
+    "convergence_data": {
+      "ui:title": "Raw Convergence Data (JSON)",
+      "ui:widget": "txtv"
+    },
+    "recommended_cutoffs": {
+      "ui:title": "Recommended Cutoffs Payload (JSON)",
+      "ui:widget": "txtv"
+    },
+    "outputs_archive": {
+      "ui:title": "Complete Output Files Archive",
+      "ui:widget": "download_link"
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "INVALID_FIXED_KMESH": {
+      "trigger": "fixed_kmesh is not three whole numbers of at least 1.",
+      "recoverable": true,
+      "field": "fixed_kmesh",
+      "ui_action": "Highlight fixed_kmesh. Show: 'Fixed K-Mesh must be a comma-separated string of 3 integers, e.g. \"6,6,6\".'"
+    },
+    "MISSING_PSEUDOPOTENTIAL": {
+      "trigger": "A required pseudopotential could not be resolved from the map/file or downloaded from the QE repository.",
+      "recoverable": false,
+      "field": "registry.pseudopotentials_map",
+      "ui_action": "Block execution. Show: 'Pseudopotential missing for one or more elements. Check pseudopotentials_map keys match the element symbols in your structure and the UPF filenames are valid.'"
+    },
+    "SCF_CONVERGENCE_FAILED": {
+      "trigger": "Electron SCF iterations reached maxstep without convergence at one or more cutoff points.",
+      "recoverable": true,
+      "field": "electrons_params",
+      "ui_action": "Show task error: 'SCF failed to converge at one or more cutoffs. Try: (1) lower mixing_beta to 0.1-0.2, (2) switch to CG diagonalization, (3) increase electron_maxstep.'"
+    },
+    "CUTOFF_METADATA_INVALID": {
+      "trigger": "Results metadata for a cutoff point is missing energy_eV or a valid positive n_atoms.",
+      "recoverable": true,
+      "field": "conv_thr_meV_per_atom",
+      "ui_action": "Show: 'One or more SCF runs returned incomplete results metadata. Re-run the affected cutoff points.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU, memory or storage below 1, or GPU below 0.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the hardware step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1.'"
+    },
+    "CUTOFF_SCAN_FAILED": {
+      "trigger": "The SCF runs of the highest cutoffs, or of every cutoff, failed, so convergence cannot be judged.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show: 'Some cutoffs of the scan failed (named in the message). Check those runs in the archive, or end the scan below them.'"
+    },
+    "INVALID_CUTOFF_SCAN": {
+      "trigger": "The start or step is not above 0, the end is below the start, or the scan has fewer than 2 or more than 20 cutoffs.",
+      "recoverable": true,
+      "field": "step_ecutwfc",
+      "ui_action": "Highlight the field. Show: 'The cutoff scan needs a start and step above 0, an end not below the start, and 2 to 20 cutoffs.'"
+    },
+    "INVALID_DUAL": {
+      "trigger": "The dual ratio is not above 0.",
+      "recoverable": true,
+      "field": "dual_ratio",
+      "ui_action": "Highlight the field. Show: 'The charge-density to wavefunction cutoff ratio must be above 0 (4 for norm-conserving, 8-12 for ultrasoft/PAW).'"
+    },
+    "INVALID_KPOINT_OFFSET": {
+      "trigger": "The k-mesh offset is not three whole numbers of at least 0.",
+      "recoverable": true,
+      "field": "koffset",
+      "ui_action": "Highlight the field. Show: 'The offset must be three whole numbers, e.g. 0,0,0.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "input_file",
+      "structure_type",
+      "fixed_kmesh",
+      "koffset",
+      "start_ecutwfc",
+      "end_ecutwfc",
+      "step_ecutwfc",
+      "dual_ratio",
+      "conv_thr_meV_per_atom",
+      "registry.pseudopotentials_map",
+      "pseudo_dir",
+      "control_params",
+      "system_params",
+      "electrons_params",
+      "ions_params",
+      "cell_params",
+      "advanced_parameters",
+      "nproc",
+      "nk",
+      "nd",
+      "threads",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "registry.pseudopotentials_map": {
+      "ui:options": {
+        "keyLabel": "Element Symbol",
+        "keyPlaceholder": "e.g. Si, Fe, O",
+        "valueLabel": "Pseudopotential File",
+        "valuePlaceholder": "Pseudopotential"
+      }
+    },
+    "ui:layout": {
+      "input_file": {
+        "width": "full"
+      },
+      "structure_type": {
+        "width": "full"
+      },
+      "fixed_kmesh": {
+        "width": "half"
+      },
+      "koffset": {
+        "width": "half"
+      },
+      "start_ecutwfc": {
+        "width": "third"
+      },
+      "end_ecutwfc": {
+        "width": "third"
+      },
+      "step_ecutwfc": {
+        "width": "third"
+      },
+      "dual_ratio": {
+        "width": "half"
+      },
+      "conv_thr_meV_per_atom": {
+        "width": "half"
+      },
+      "registry.pseudopotentials_map": {
+        "width": "full"
+      },
+      "pseudo_dir": {
+        "width": "full"
+      },
+      "control_params": {
+        "width": "full"
+      },
+      "system_params": {
+        "width": "full"
+      },
+      "electrons_params": {
+        "width": "full"
+      },
+      "ions_params": {
+        "width": "full"
+      },
+      "cell_params": {
+        "width": "full"
+      },
+      "advanced_parameters": {
+        "width": "full"
+      },
+      "nproc": {
+        "width": "half"
+      },
+      "nk": {
+        "width": "half"
+      },
+      "nd": {
+        "width": "half"
+      },
+      "threads": {
+        "width": "half"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": []
+}

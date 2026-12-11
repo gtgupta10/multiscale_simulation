@@ -1,0 +1,502 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "task_name": "matterv1_adsorbate_add_cluster.adsorbate_add_cluster_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Builder",
+    "display_name": "Adsorbate Placement (Slab or Cluster)",
+    "description": "Place an adsorbate molecule on a periodic surface slab or on a finite cluster or nanoparticle. Choose the site type (on top, bridge or hollow), the height or a sweep of heights, and the orientation. Place on one site, on every symmetrically distinct site, or fill many sites at once in a single structure with full or partial coverage.",
+    "ui_type": "wizard",
+    "doc_link": ""
+  },
+  "ui_groups": [
+    {
+      "id": "host_and_adsorbate",
+      "title": "Host & Adsorbate",
+      "description": "Upload the host structure, state whether it is a slab or a cluster, and choose the adsorbate and its placement.",
+      "icon": "box",
+      "fields": [
+        "slab_file",
+        "ads_params",
+        "cluster_site_params"
+      ]
+    },
+    {
+      "id": "output",
+      "title": "Output Files",
+      "description": "Choose the file names and formats of the generated structures.",
+      "icon": "settings",
+      "fields": [
+        "out_config"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Hardware Resources",
+      "description": "Override default hardware allocations.",
+      "icon": "cpu",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "slab_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Host Structure File",
+        "description": "The slab or cluster to place the adsorbate on (POSCAR, CIF, extxyz or xyz). A slab needs a periodic cell; a cluster may be a plain xyz file or a cluster saved in a padded periodic box.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.vasp,.xyz,.extxyz"
+      },
+      "ads_params": {
+        "type": "object",
+        "title": "Adsorbate Placement",
+        "description": "Adsorbate, host geometry, site selection, height and orientation.",
+        "properties": {
+          "geometry": {
+            "type": "string",
+            "title": "Host Geometry",
+            "description": "Whether the host is a periodic slab or a finite cluster. It is never detected automatically, because a cluster saved in a periodic file can look like a slab.",
+            "enum": [
+              "slab",
+              "cluster"
+            ],
+            "enumNames": [
+              "Periodic Slab",
+              "Finite Cluster / Nanoparticle"
+            ],
+            "ui_widget": "radio"
+          },
+          "adsorbate": {
+            "type": "string",
+            "title": "Adsorbate",
+            "description": "ASE molecule name (for example CO, H2O, NH3), an element symbol, or one of the built-ins CO, OH and H. The first atom bonds to the surface; CO always bonds through carbon.",
+            "default": "CO",
+            "maxLength": 64
+          },
+          "site_type": {
+            "type": "string",
+            "title": "Site Type",
+            "description": "Adsorption site: on top of one atom, bridging two atoms, or in the hollow between three atoms.",
+            "default": "ontop",
+            "enum": [
+              "ontop",
+              "bridge",
+              "hollow"
+            ],
+            "enumNames": [
+              "On Top",
+              "Bridge",
+              "Hollow"
+            ],
+            "ui_widget": "radio"
+          },
+          "site_element": {
+            "type": "string",
+            "title": "Site Element(s)",
+            "description": "Elements nearest to the wanted site, separated by commas: one for on top, two for bridge, three for hollow (for example Mo, or Mo,Ti). Leave blank to accept any site of the chosen type.",
+            "default": "",
+            "maxLength": 64,
+            "ui_placeholder": "e.g. Pt or Pt,Ni"
+          },
+          "height": {
+            "type": "string",
+            "title": "Height (Å)",
+            "description": "Adsorption height in angstroms above the topmost slab atom, or above the site along its outward normal for a cluster. Give several values separated by commas for a sweep.",
+            "default": "2.0",
+            "ui_placeholder": "2.0 or 1.9,2.0,2.1"
+          },
+          "orientation": {
+            "type": "string",
+            "title": "Orientation",
+            "description": "Molecule axis along the surface normal (vertical), flat on the surface (horizontal), at 45 degrees (tilted), or all three. Single atoms are always placed once.",
+            "default": "vertical",
+            "enum": [
+              "vertical",
+              "horizontal",
+              "tilted",
+              "all"
+            ],
+            "enumNames": [
+              "Vertical",
+              "Horizontal",
+              "Tilted (45°)",
+              "All Three"
+            ],
+            "ui_widget": "radio"
+          },
+          "all_symmetric_sites": {
+            "type": "boolean",
+            "title": "All Symmetrically Distinct Sites",
+            "description": "Place on every symmetrically distinct matching site instead of only the first one.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "combine_into_single_structure": {
+            "type": "boolean",
+            "title": "Fill All Sites in One Structure",
+            "description": "Put an adsorbate on every selected site in one structure per height and orientation, instead of one structure per site. Without symmetric sites this gives full coverage of every matching site.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "coverage_percent": {
+            "type": "number",
+            "title": "Coverage (%)",
+            "description": "Used only when filling all sites in one structure: the percentage of sites to fill, spread evenly over the surface. 100 fills every site.",
+            "default": 100,
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "geometry"
+        ]
+      },
+      "cluster_site_params": {
+        "type": "object",
+        "title": "Cluster Site Detection",
+        "description": "Advanced surface and site detection settings, used only when the host geometry is a cluster. The defaults suit most metallic nanoparticles.",
+        "properties": {
+          "surface_eps_frac": {
+            "type": "number",
+            "title": "Surface Tolerance",
+            "description": "An atom counts as a surface atom when it lies within this fraction of the nearest-neighbour distance of a surface facet. Keep it well below 0.7.",
+            "default": 0.25,
+            "exclusiveMinimum": 0
+          },
+          "neighbor_cutoff_frac": {
+            "type": "number",
+            "title": "Neighbour Cutoff",
+            "description": "Surface atoms closer than this multiple of the nearest-neighbour distance are adjacent when building bridge and hollow sites.",
+            "default": 1.15,
+            "exclusiveMinimum": 0
+          },
+          "symmetry_tol": {
+            "type": "number",
+            "title": "Symmetry Tolerance (Å)",
+            "description": "Distance tolerance for treating two sites as symmetry-equivalent. Used only with All Symmetrically Distinct Sites.",
+            "default": 0.3,
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": []
+      },
+      "out_config": {
+        "type": "object",
+        "title": "Output Files",
+        "description": "File naming and formats for the generated structures.",
+        "properties": {
+          "output_prefix": {
+            "type": "string",
+            "title": "File Name Prefix",
+            "description": "Prefix for every structure name; no path separators.",
+            "default": "ads",
+            "maxLength": 64
+          },
+          "output_formats": {
+            "type": "string",
+            "title": "Output Formats",
+            "description": "Comma-separated formats from vasp, cif, extxyz and xyz. Slabs can be written only as vasp and cif.",
+            "default": "vasp,cif"
+          },
+          "write_metadata": {
+            "type": "boolean",
+            "title": "Write Structure List",
+            "description": "Also write a JSON list describing every generated structure next to the structure files.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": []
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This builder runs on CPU only, so the value must be 0.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "slab_file",
+      "ads_params",
+      "cluster_site_params",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ],
+    "allOf": []
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "primary_structure": {
+        "type": "string",
+        "format": "uri",
+        "title": "First Structure",
+        "description": "The first generated structure (its POSCAR when vasp is requested), shown in the structure viewer.",
+        "ui_widget": "matterviz"
+      },
+      "all_structure_files": {
+        "type": "object",
+        "title": "All Structures",
+        "description": "One structure file per generated site, height and orientation, keyed by structure name.",
+        "additionalProperties": {
+          "type": "string",
+          "format": "uri",
+          "ui_widget": "matterviz"
+        }
+      },
+      "host_formula": {
+        "type": "string",
+        "title": "Host Formula",
+        "description": "Reduced chemical formula of the host slab or cluster.",
+        "ui_widget": "metric_card"
+      },
+      "adsorbate_name": {
+        "type": "string",
+        "title": "Adsorbate",
+        "description": "Adsorbate that was placed.",
+        "ui_widget": "metric_card"
+      },
+      "n_structures": {
+        "type": "integer",
+        "title": "Structures Generated",
+        "description": "Number of generated structures.",
+        "ui_widget": "metric_card"
+      },
+      "geometry_used": {
+        "type": "string",
+        "title": "Host Geometry",
+        "description": "Whether the host was treated as a slab or a cluster.",
+        "ui_widget": "metric_card"
+      }
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "MISSING_HOST_STRUCTURE": {
+      "trigger": "No host structure file was uploaded.",
+      "recoverable": true,
+      "field": "slab_file",
+      "ui_action": "Highlight the host structure upload. Show: 'Upload a host slab or cluster structure file.'"
+    },
+    "INVALID_STRUCTURE_FILE": {
+      "trigger": "The uploaded host file could not be read as a structure.",
+      "recoverable": true,
+      "field": "slab_file",
+      "ui_action": "Highlight the host structure upload. Show: 'The file could not be read. Upload a POSCAR, CIF, extxyz or xyz file.'"
+    },
+    "GEOMETRY_FILE_MISMATCH": {
+      "trigger": "Host Geometry is Periodic Slab but the uploaded file has no periodic cell.",
+      "recoverable": true,
+      "field": "slab_file",
+      "ui_action": "Highlight the host structure upload. Show: 'This file has no periodic cell. Choose Finite Cluster, or upload a slab with its cell.'"
+    },
+    "CLUSTER_TOO_SMALL": {
+      "trigger": "The cluster has fewer than 4 atoms, so its surface cannot be found.",
+      "recoverable": true,
+      "field": "slab_file",
+      "ui_action": "Highlight the host structure upload. Show: 'A cluster needs at least 4 non-coplanar atoms.'"
+    },
+    "CLUSTER_HULL_FAILED": {
+      "trigger": "The cluster surface could not be found, usually because its atoms are coplanar or collinear.",
+      "recoverable": true,
+      "field": "slab_file",
+      "ui_action": "Highlight the host structure upload. Show: 'The cluster surface could not be found. Check that the atoms are not all in one plane or line.'"
+    },
+    "NO_SURFACE_ATOMS": {
+      "trigger": "No cluster atom lies close enough to a surface facet.",
+      "recoverable": true,
+      "field": "cluster_site_params",
+      "ui_action": "Highlight Cluster Site Detection. Show: 'No surface atoms were found. Increase the Surface Tolerance.'"
+    },
+    "INVALID_ADSORBATE_PARAMS": {
+      "trigger": "The adsorbate placement settings could not be read, or a switch is not true or false.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Adsorbate Placement. Show: 'Check the adsorbate placement settings.'"
+    },
+    "INVALID_GEOMETRY": {
+      "trigger": "Host Geometry was not chosen.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Host Geometry. Show: 'Choose whether the host is a periodic slab or a finite cluster.'"
+    },
+    "INVALID_SITE_TYPE": {
+      "trigger": "Site Type is not on top, bridge or hollow.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Site Type. Show: 'Choose on top, bridge or hollow.'"
+    },
+    "INVALID_ORIENTATION": {
+      "trigger": "Orientation is not vertical, horizontal, tilted or all.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Orientation. Show: 'Choose vertical, horizontal, tilted or all.'"
+    },
+    "INVALID_COVERAGE_PERCENT": {
+      "trigger": "Coverage is not greater than 0 and at most 100.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Coverage. Show: 'Coverage must be greater than 0 and at most 100.'"
+    },
+    "UNKNOWN_ADSORBATE": {
+      "trigger": "The adsorbate is not an ASE molecule name, an element symbol or a built-in.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Adsorbate. Show: 'Use an ASE molecule name such as CO, H2O or NH3, an element symbol, or OH or H.'"
+    },
+    "INVALID_SITE_ELEMENT": {
+      "trigger": "Site Element(s) contains a path separator or a control character, or is longer than 64 characters.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Site Element(s). Show: 'Enter element symbols separated by commas, or leave it blank.'"
+    },
+    "INVALID_HEIGHT": {
+      "trigger": "Height is empty or contains something other than finite numbers.",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Height. Show: 'Enter one or more heights in angstroms separated by commas, for example 1.9,2.0,2.1.'"
+    },
+    "NO_MATCHING_SITE": {
+      "trigger": "The host has no site of the chosen type next to the chosen element(s).",
+      "recoverable": true,
+      "field": "ads_params",
+      "ui_action": "Highlight Site Type and Site Element(s). Show: 'No matching site was found. Check the site type and elements; a bridge needs two elements and a hollow three.'"
+    },
+    "INVALID_CLUSTER_SITE_PARAMS": {
+      "trigger": "A cluster site detection setting is not a positive number, or the settings could not be read.",
+      "recoverable": true,
+      "field": "cluster_site_params",
+      "ui_action": "Highlight Cluster Site Detection. Show: 'Every cluster site detection setting must be a positive number.'"
+    },
+    "INVALID_OUTPUT_CONFIG": {
+      "trigger": "The output settings could not be read, or Write Structure List is not true or false.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight Output Files. Show: 'Check the output settings.'"
+    },
+    "INVALID_OUTPUT_PREFIX": {
+      "trigger": "File Name Prefix contains a path separator or a control character, or is longer than 64 characters.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight File Name Prefix. Show: 'Use a short prefix with no slashes.'"
+    },
+    "INVALID_OUTPUT_FORMATS": {
+      "trigger": "Output Formats lists a format other than vasp, cif, extxyz or xyz, or an empty entry.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight Output Formats. Show: 'List formats from vasp, cif, extxyz and xyz, separated by commas.'"
+    },
+    "UNSUPPORTED_OUTPUT_FORMAT": {
+      "trigger": "extxyz or xyz output was requested for a slab.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight Output Formats. Show: 'Slabs can be written only as vasp or cif.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic saving of progress was requested with an interval that is not a whole number of minutes of at least 1. Not reachable from the form, which does not offer it.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The interval for saving progress must be a whole number of minutes, at least 1.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU below 1, memory or storage below 1, or any GPU request.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the Hardware Resources step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1, and GPU must be 0.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "slab_file",
+      "ads_params",
+      "cluster_site_params",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "slab_file": {
+        "width": "full"
+      },
+      "ads_params": {
+        "width": "full"
+      },
+      "cluster_site_params": {
+        "width": "full"
+      },
+      "out_config": {
+        "width": "full"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": []
+}

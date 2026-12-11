@@ -1,0 +1,538 @@
+{
+  "manifest_version": "1.9",
+  "execution": {
+    "task_name": "matterv1_neb_qe.neb_qe_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Quantum Simulation",
+    "subcategory": "Planewave DFT",
+    "display_name": "DFT — NEB Transition State Search",
+    "description": "Find the minimum-energy path and activation barriers between two relaxed states using the nudged elastic band method. The system, pseudopotentials, cutoffs, k-points and smearing are read from the two relaxation outputs.",
+    "doc_link": "quantum-simulation/planewave-dft/dft-neb-transition-state.html",
+    "ui_type": "wizard"
+  },
+  "ui_groups": [
+    {
+      "id": "endpoints",
+      "title": "Endpoints",
+      "description": "Upload the relaxed initial and final states.",
+      "icon": "database",
+      "fields": [
+        "is_pwo_file",
+        "fs_pwo_file",
+        "pseudopotentials_map"
+      ]
+    },
+    {
+      "id": "path_settings",
+      "title": "Path Settings",
+      "description": "Configure the images and the path optimisation.",
+      "icon": "sliders",
+      "fields": [
+        "n_images",
+        "nstep_path",
+        "path_thr",
+        "string_method",
+        "opt_scheme",
+        "ci_scheme",
+        "ds",
+        "k_max",
+        "k_min",
+        "first_last_opt"
+      ]
+    },
+    {
+      "id": "engine_overrides",
+      "title": "Calculation Overrides",
+      "description": "Optionally override the cutoffs and k-points read from the initial state.",
+      "icon": "settings",
+      "fields": [
+        "ecutwfc",
+        "ecutrho",
+        "kpts_str"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Hardware Resources",
+      "description": "Configure parallel processes and compute resources for the job.",
+      "icon": "cpu",
+      "fields": [
+        "nproc",
+        "ni",
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "is_pwo_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Initial State Relax Output",
+        "description": "pw.x relax output of the initial state. Cell, species, pseudopotentials, cutoffs, k-points, smearing and final positions are read from it.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".pwo,.out,.txt"
+      },
+      "fs_pwo_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Final State Relax Output",
+        "description": "pw.x relax output of the final state. It must have the same atoms, species and coordinate units as the initial state.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".pwo,.out,.txt"
+      },
+      "pseudopotentials_map": {
+        "type": "object",
+        "title": "Pseudopotential Map",
+        "description": "Optional map of element symbol to pseudopotential file name. Leave empty to use the pseudopotentials listed in the initial-state output.",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "n_images": {
+        "type": "integer",
+        "title": "Number of Images",
+        "description": "Number of images along the path, including both endpoints.",
+        "default": 7,
+        "minimum": 2,
+        "ui_widget": "number_input"
+      },
+      "nstep_path": {
+        "type": "integer",
+        "title": "Maximum Path Steps",
+        "description": "Maximum number of path optimisation steps. A path that has not converged by then ends the run as a failure.",
+        "default": 200,
+        "minimum": 1,
+        "ui_widget": "number_input"
+      },
+      "path_thr": {
+        "type": "number",
+        "title": "Path Convergence Threshold (eV/Å)",
+        "description": "The path is converged when the largest force orthogonal to it falls below this value.",
+        "default": 0.05,
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "string_method": {
+        "type": "string",
+        "title": "Method",
+        "description": "Nudged elastic band or string method.",
+        "enum": [
+          "neb",
+          "smd"
+        ],
+        "enumNames": [
+          "Nudged Elastic Band (NEB)",
+          "String Method (SMD)"
+        ],
+        "default": "neb",
+        "ui_widget": "radio"
+      },
+      "opt_scheme": {
+        "type": "string",
+        "title": "Optimisation Scheme",
+        "description": "Algorithm used to move the images.",
+        "enum": [
+          "quick-min",
+          "broyden",
+          "broyden2",
+          "sd",
+          "langevin"
+        ],
+        "enumNames": [
+          "Quick-min",
+          "Broyden",
+          "Broyden 2",
+          "Steepest descent",
+          "Langevin"
+        ],
+        "default": "quick-min",
+        "ui_widget": "select"
+      },
+      "ci_scheme": {
+        "type": "string",
+        "title": "Climbing Image",
+        "description": "Climbing-image scheme for locating the transition state.",
+        "enum": [
+          "no-CI",
+          "auto",
+          "manual"
+        ],
+        "enumNames": [
+          "No climbing image",
+          "Automatic",
+          "Manual"
+        ],
+        "default": "auto",
+        "ui_widget": "radio"
+      },
+      "ds": {
+        "type": "number",
+        "title": "Optimisation Step (ds)",
+        "description": "Step length of the path optimisation, in Hartree atomic units.",
+        "default": 1,
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "k_max": {
+        "type": "number",
+        "title": "Maximum Spring Constant",
+        "description": "Largest elastic constant between images.",
+        "default": 0.2,
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "k_min": {
+        "type": "number",
+        "title": "Minimum Spring Constant",
+        "description": "Smallest elastic constant between images.",
+        "default": 0.15,
+        "exclusiveMinimum": 0,
+        "ui_widget": "number_input"
+      },
+      "first_last_opt": {
+        "type": "boolean",
+        "title": "Optimise Endpoints",
+        "description": "Also optimise the first and last images.",
+        "default": false,
+        "ui_widget": "toggle"
+      },
+      "ecutwfc": {
+        "type": "number",
+        "title": "Wavefunction Cutoff Override (Ry)",
+        "description": "0 keeps the cutoff of the initial-state run.",
+        "default": 0,
+        "minimum": 0,
+        "ui_widget": "number_input"
+      },
+      "ecutrho": {
+        "type": "number",
+        "title": "Charge Density Cutoff Override (Ry)",
+        "description": "0 keeps the cutoff of the initial-state run.",
+        "default": 0,
+        "minimum": 0,
+        "ui_widget": "number_input"
+      },
+      "kpts_str": {
+        "type": "string",
+        "title": "K-Point Override",
+        "description": "Empty keeps the k-points of the initial-state run. Otherwise six whole numbers: three grid sizes, then three 0/1 shifts (for example 3 3 1 0 0 0).",
+        "default": "",
+        "pattern": "^$|^\\s*\\d+\\s+\\d+\\s+\\d+\\s+[01]\\s+[01]\\s+[01]\\s*$",
+        "ui_widget": "text_input",
+        "ui_placeholder": "e.g. 3 3 1 0 0 0"
+      },
+      "nproc": {
+        "type": "integer",
+        "title": "MPI Processes",
+        "description": "Number of neb.x MPI processes; at most the CPUs requested.",
+        "default": 7,
+        "minimum": 1,
+        "maximum": 16,
+        "ui_widget": "number_input"
+      },
+      "ni": {
+        "type": "integer",
+        "title": "Image Groups (ni)",
+        "description": "Optional number of image groups computed in parallel. It must divide the number of MPI processes and cannot exceed the images that move (images minus 2, or all images when the endpoints are optimised).",
+        "minimum": 1,
+        "ui_widget": "number_input"
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 16
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 32,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 1
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "is_pwo_file",
+      "fs_pwo_file",
+      "n_images",
+      "nstep_path",
+      "path_thr",
+      "string_method",
+      "opt_scheme",
+      "ci_scheme",
+      "ds",
+      "k_max",
+      "k_min",
+      "first_last_opt",
+      "ecutwfc",
+      "ecutrho",
+      "kpts_str",
+      "nproc",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "forward_barrier_eV": {
+        "type": "number",
+        "title": "Forward Barrier (eV)",
+        "description": "Activation energy from the initial state to the transition state.",
+        "ui_widget": "metric_card"
+      },
+      "backward_barrier_eV": {
+        "type": "number",
+        "title": "Backward Barrier (eV)",
+        "description": "Activation energy from the final state to the transition state.",
+        "ui_widget": "metric_card"
+      },
+      "results_metadata": {
+        "type": "string",
+        "format": "uri",
+        "title": "Run Summary",
+        "description": "Barriers, endpoint energies and run status (success, and the stage and reason if the run stopped early).",
+        "ui_widget": "txtv"
+      },
+      "neb_output_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "NEB Log (neb.out)",
+        "description": "Full neb.x output, including the energy of every image at every step.",
+        "ui_widget": "txtv"
+      },
+      "neb_input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "NEB Input",
+        "description": "Generated neb.x input file.",
+        "ui_widget": "txtv"
+      },
+      "outdir": {
+        "type": "string",
+        "format": "uri",
+        "title": "Calculation Folder",
+        "description": "neb.x scratch folder with the per-image data, for inspection or restart.",
+        "ui_widget": "download_link"
+      }
+    }
+  },
+  "pipeline_constants": {
+    "prefix": {
+      "value": "neb",
+      "description": "Fixed calculation prefix used for the neb.x files."
+    },
+    "output_dir": {
+      "value": "./run_outputs/",
+      "description": "Fixed working folder for the generated files."
+    }
+  },
+  "error_codes": {
+    "INVALID_ENDPOINT_OUTPUT": {
+      "trigger": "An endpoint file is not a complete pw.x relax output: the cell, species or final atomic positions are missing, or the file is not text.",
+      "recoverable": true,
+      "field": "is_pwo_file",
+      "ui_action": "Highlight the endpoint uploads. Show: 'Upload the output of a finished pw.x relax run for each endpoint.'"
+    },
+    "ENDPOINT_MISMATCH": {
+      "trigger": "The initial and final states differ in number of atoms, species or coordinate units.",
+      "recoverable": true,
+      "field": "fs_pwo_file",
+      "ui_action": "Highlight the endpoint uploads. Show: 'Both endpoints must contain the same atoms and species and use the same coordinate units.'"
+    },
+    "INVALID_PSEUDOPOTENTIAL_NAME": {
+      "trigger": "A pseudopotential entry is empty or contains a folder path.",
+      "recoverable": true,
+      "field": "pseudopotentials_map",
+      "ui_action": "Highlight the Pseudopotential Map. Show: 'Give each pseudopotential as a plain file name without folders.'"
+    },
+    "INVALID_NEB_SETTINGS": {
+      "trigger": "The number of images is below 2, the step count below 1, a threshold, step or spring constant is not positive, or a method, optimisation scheme or climbing-image choice is not one of the listed values.",
+      "recoverable": true,
+      "field": "n_images",
+      "ui_action": "Highlight the path settings. Show: 'Check the path settings: at least 2 images, at least 1 step, positive thresholds and spring constants.'"
+    },
+    "INVALID_ENGINE_OVERRIDES": {
+      "trigger": "A cutoff override is negative, or the k-point override is not six whole numbers with grid sizes of at least 1 and 0/1 shifts.",
+      "recoverable": true,
+      "field": "kpts_str",
+      "ui_action": "Highlight the overrides. Show: 'Cutoffs must be 0 or more; k-points must be empty or six numbers such as 3 3 1 0 0 0.'"
+    },
+    "INVALID_PARALLEL_SETTINGS": {
+      "trigger": "The MPI process count is below 1 or above the CPUs requested, or the image groups do not divide it evenly or exceed the images that move (images minus 2, or all images when the endpoints are optimised).",
+      "recoverable": true,
+      "field": "nproc",
+      "ui_action": "Highlight MPI Processes. Show: 'Use between 1 and the requested CPUs, and choose image groups that divide the process count.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU, memory or storage below 1, or GPU below 0.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the hardware step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1.'"
+    },
+    "INVALID_PREFIX": {
+      "trigger": "The calculation prefix is not a plain name. Not reachable from the form, which uses a fixed prefix.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The calculation prefix setting is not valid.'"
+    },
+    "INVALID_OUTPUT_SETTINGS": {
+      "trigger": "The output folder is empty, absolute or leaves the run folder. Not reachable from the form, which uses a fixed folder.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The output folder setting is not valid.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic saving of partial results was requested with a value that is not true or false, or with an interval that is not a whole number of minutes of at least 1. Not reachable from the form, which does not offer it.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The setting for saving progress is not valid. The interval must be a whole number of minutes, at least 1.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "is_pwo_file",
+      "fs_pwo_file",
+      "pseudopotentials_map",
+      "n_images",
+      "nstep_path",
+      "path_thr",
+      "string_method",
+      "opt_scheme",
+      "ci_scheme",
+      "ds",
+      "k_max",
+      "k_min",
+      "first_last_opt",
+      "ecutwfc",
+      "ecutrho",
+      "kpts_str",
+      "nproc",
+      "ni",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "is_pwo_file": {
+        "width": "full"
+      },
+      "fs_pwo_file": {
+        "width": "full"
+      },
+      "pseudopotentials_map": {
+        "width": "full",
+        "ui:options": {
+          "keyLabel": "Element Symbol",
+          "keyPlaceholder": "e.g. Pt",
+          "valueLabel": "Pseudopotential File",
+          "valuePlaceholder": "e.g. Pt.pbe-n-rrkjus_psl.1.0.0.UPF"
+        }
+      },
+      "n_images": {
+        "width": "half"
+      },
+      "nstep_path": {
+        "width": "half"
+      },
+      "path_thr": {
+        "width": "half"
+      },
+      "ds": {
+        "width": "half"
+      },
+      "string_method": {
+        "width": "full"
+      },
+      "opt_scheme": {
+        "width": "half"
+      },
+      "ci_scheme": {
+        "width": "half"
+      },
+      "k_max": {
+        "width": "half"
+      },
+      "k_min": {
+        "width": "half"
+      },
+      "first_last_opt": {
+        "width": "full"
+      },
+      "ecutwfc": {
+        "width": "half"
+      },
+      "ecutrho": {
+        "width": "half"
+      },
+      "kpts_str": {
+        "width": "full"
+      },
+      "nproc": {
+        "width": "half"
+      },
+      "ni": {
+        "width": "half"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": []
+}

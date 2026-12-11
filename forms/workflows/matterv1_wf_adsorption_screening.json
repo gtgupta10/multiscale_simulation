@@ -1,0 +1,2132 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "workflow_name": "matterv1_wf_adsorption_screening.adsorption_screening_wf",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Machine Learning Force Field",
+    "subcategory": "Adsorption",
+    "display_name": "Adsorption Site Screening (MLFF + DFT)",
+    "description": "Find the most stable adsorption site of a molecule on a surface: place it on every symmetrically distinct ontop, bridge and hollow site, relax every candidate with a machine learning force field, and check the most stable ones with Quantum ESPRESSO single points.",
+    "doc_link": "",
+    "ui_type": "wizard"
+  },
+  "ui_groups": [
+    {
+      "id": "surface_slab",
+      "title": "Surface Slab",
+      "description": "Build the surface the adsorbate sits on. Its first termination is used.",
+      "icon": "layers",
+      "fields": [
+        "bulk_source",
+        "shortcut_params",
+        "binary_params",
+        "miller_params",
+        "input_file",
+        "mp_params",
+        "cod_params",
+        "supercell"
+      ]
+    },
+    {
+      "id": "adsorbate",
+      "title": "Adsorbate",
+      "description": "The molecule to place. It is placed on every symmetrically distinct ontop, bridge and hollow site.",
+      "icon": "molecule",
+      "fields": [
+        "adsorbate",
+        "site_element",
+        "height",
+        "orientation"
+      ]
+    },
+    {
+      "id": "mlff_screen",
+      "title": "MLFF Screen",
+      "description": "Every candidate is relaxed with one machine learning force field and ranked by energy.",
+      "icon": "settings",
+      "fields": [
+        "model_family",
+        "calculator_type",
+        "device",
+        "optimizer",
+        "fmax",
+        "rattle_stdev"
+      ]
+    },
+    {
+      "id": "dft_check",
+      "title": "DFT Check",
+      "description": "The most stable sites get a Quantum ESPRESSO single point at their MLFF geometry.",
+      "icon": "settings",
+      "fields": [
+        "top_k",
+        "registry.pseudopotentials_map",
+        "control_params",
+        "system_params",
+        "electrons_params",
+        "qe_kpoints",
+        "nproc",
+        "nk",
+        "nd",
+        "threads"
+      ]
+    },
+    {
+      "id": "hardware_resources",
+      "title": "Hardware Resources",
+      "description": "Compute resources for the MLFF relaxation and each DFT single point, and the run's time limit.",
+      "icon": "cpu",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "bulk_source": {
+        "type": "string",
+        "title": "Bulk Source",
+        "description": "How the bulk crystal is provided.",
+        "default": "shortcut",
+        "enum": [
+          "shortcut",
+          "binary",
+          "file",
+          "mp",
+          "cod"
+        ],
+        "enumNames": [
+          "Element Shortcut",
+          "Compound Prototype",
+          "Upload Bulk File",
+          "Materials Project",
+          "Crystallography Open Database"
+        ],
+        "ui_widget": "select"
+      },
+      "shortcut_params": {
+        "type": "object",
+        "title": "Element Shortcut Settings",
+        "description": "Build an elemental bulk from its crystal structure, then cleave the slab.",
+        "properties": {
+          "element": {
+            "type": "string",
+            "title": "Element",
+            "description": "Element symbol. Built-in lattice constants exist for Pd, Pt, Au, Ag, Cu, Ni, Al, Fe, W, Mo, Rh, Ir, Ti, Zr, Mg, Co, Zn, Ru, Os, Re, Hf; any other element needs Lattice a.",
+            "default": "Cu"
+          },
+          "crystal": {
+            "type": "string",
+            "title": "Crystal Structure",
+            "description": "Bulk crystal structure.",
+            "default": "fcc",
+            "enum": [
+              "fcc",
+              "bcc",
+              "hcp",
+              "sc",
+              "diamond"
+            ],
+            "enumNames": [
+              "Face-centred cubic (fcc)",
+              "Body-centred cubic (bcc)",
+              "Hexagonal close-packed (hcp)",
+              "Simple cubic (sc)",
+              "Diamond"
+            ],
+            "ui_widget": "select"
+          },
+          "alat": {
+            "type": "number",
+            "title": "Lattice a (Å)",
+            "description": "Optional lattice constant a in angstroms; leave empty to use the built-in value.",
+            "minimum": 0
+          },
+          "alat_c": {
+            "type": "number",
+            "title": "Lattice c (Å)",
+            "description": "Optional lattice constant c in angstroms for hcp; leave empty to use the built-in value.",
+            "minimum": 0
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 1 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "binary_params": {
+        "type": "object",
+        "title": "Compound Prototype Settings",
+        "description": "Build a compound bulk from the prototype table, then cleave the slab.",
+        "properties": {
+          "prototype": {
+            "type": "string",
+            "title": "Prototype",
+            "description": "Compound or structure prototype from the built-in table.",
+            "default": "TiO2",
+            "enum": [
+              "Al2O3",
+              "AlN",
+              "B2",
+              "BaTiO3",
+              "CaF2",
+              "CeO2",
+              "CoPt",
+              "Cr2O3",
+              "CsCl",
+              "Fe2O3",
+              "FeO",
+              "FePt",
+              "GaAs",
+              "GaN",
+              "InN",
+              "InP",
+              "IrO2",
+              "L10",
+              "L12",
+              "MgO",
+              "NaCl",
+              "Ni3Al",
+              "NiAs",
+              "NiO",
+              "Pt3Al",
+              "RuO2",
+              "SnO2",
+              "SrTiO3",
+              "TiN",
+              "TiO2",
+              "ZnO",
+              "ZnS",
+              "ZrN",
+              "ZrO2",
+              "corundum",
+              "fluorite",
+              "perovskite",
+              "rocksalt",
+              "rutile",
+              "wurtzite",
+              "zincblende"
+            ],
+            "enumNames": [
+              "Al2O3",
+              "AlN",
+              "B2",
+              "BaTiO3",
+              "CaF2",
+              "CeO2",
+              "CoPt",
+              "Cr2O3",
+              "CsCl",
+              "Fe2O3",
+              "FeO",
+              "FePt",
+              "GaAs",
+              "GaN",
+              "InN",
+              "InP",
+              "IrO2",
+              "L10",
+              "L12",
+              "MgO",
+              "NaCl",
+              "Ni3Al",
+              "NiAs",
+              "NiO",
+              "Pt3Al",
+              "RuO2",
+              "SnO2",
+              "SrTiO3",
+              "TiN",
+              "TiO2",
+              "ZnO",
+              "ZnS",
+              "ZrN",
+              "ZrO2",
+              "corundum",
+              "fluorite",
+              "perovskite",
+              "rocksalt",
+              "rutile",
+              "wurtzite",
+              "zincblende"
+            ],
+            "ui_widget": "select"
+          },
+          "elements": {
+            "type": "string",
+            "title": "Elements",
+            "description": "Comma-separated element symbols, one per Wyckoff site of the prototype (for example Ti,O).",
+            "default": "Ti,O"
+          },
+          "a": {
+            "type": "number",
+            "title": "Lattice a (Å)",
+            "description": "Optional lattice constant a in angstroms; leave empty to use the prototype value.",
+            "minimum": 0
+          },
+          "c": {
+            "type": "number",
+            "title": "Lattice c (Å)",
+            "description": "Optional lattice constant c in angstroms; leave empty to use the prototype value.",
+            "minimum": 0
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 10.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "miller_params": {
+        "type": "object",
+        "title": "Uploaded Bulk Settings",
+        "description": "Cleave the slab from the uploaded bulk structure.",
+        "properties": {
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 1 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Bulk Structure File",
+        "description": "Bulk crystal structure to cleave (CIF, POSCAR or another readable format).",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.vasp,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "mp_params": {
+        "type": "object",
+        "title": "Materials Project Settings",
+        "description": "Fetch the bulk from Materials Project by ID or formula, then cleave the slab.",
+        "properties": {
+          "mp_id": {
+            "type": "string",
+            "title": "Materials Project ID",
+            "description": "Materials Project material ID such as mp-149. Takes priority over Formula.",
+            "ui_placeholder": "mp-149"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula",
+            "description": "Chemical formula to search when no ID is given; the lowest-energy match is used.",
+            "ui_placeholder": "TiO2"
+          },
+          "is_stable": {
+            "type": "boolean",
+            "title": "Stable Entries Only",
+            "description": "Search only entries on the convex hull.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "max_e_hull": {
+            "type": "number",
+            "title": "Max Energy Above Hull (eV/atom)",
+            "description": "Largest energy above the convex hull accepted in a formula search.",
+            "default": 0.1,
+            "minimum": 0
+          },
+          "conventional_cell": {
+            "type": "boolean",
+            "title": "Conventional Cell",
+            "description": "Use the conventional standard cell of the bulk.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 0",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "cod_params": {
+        "type": "object",
+        "title": "COD Settings",
+        "description": "Fetch the bulk from the Crystallography Open Database, then cleave the slab.",
+        "properties": {
+          "cod_id": {
+            "type": "integer",
+            "title": "COD Entry ID",
+            "description": "Crystallography Open Database entry number.",
+            "default": 1010942,
+            "minimum": 1
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 0",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "supercell": {
+        "type": "object",
+        "title": "In-Plane Supercell",
+        "description": "Repeat the slab in the surface plane. A larger cell puts the periodic images of the adsorbate further apart (lower coverage) and adds more distinct sites.",
+        "required": [],
+        "properties": {
+          "nx": {
+            "type": "integer",
+            "title": "Repeats Along a",
+            "description": "In-plane repeats along the first surface vector (values below 1 count as 1).",
+            "default": 1,
+            "minimum": 1
+          },
+          "ny": {
+            "type": "integer",
+            "title": "Repeats Along b",
+            "description": "In-plane repeats along the second surface vector (values below 1 count as 1).",
+            "default": 1,
+            "minimum": 1
+          },
+          "supercell_matrix": {
+            "type": "string",
+            "title": "Supercell Matrix",
+            "description": "Optional 9 comma-separated integers (row-major 3x3). Only the in-plane 2x2 block is used; it overrides the repeats.",
+            "ui_placeholder": "2,0,0,0,2,0,0,0,1"
+          }
+        }
+      },
+      "adsorbate": {
+        "type": "string",
+        "title": "Adsorbate",
+        "description": "ASE molecule name (for example CO, H2O, NH3), an element symbol, or one of the built-ins CO, OH and H. The first atom bonds to the surface; CO always bonds through carbon.",
+        "default": "CO",
+        "maxLength": 64
+      },
+      "site_element": {
+        "type": "string",
+        "title": "Site Element(s)",
+        "description": "Elements nearest to the wanted site, separated by commas: one for on top, two for bridge, three for hollow (for example Mo, or Mo,Ti). Leave blank to accept any site of the chosen type.",
+        "default": "",
+        "maxLength": 64,
+        "ui_placeholder": "e.g. Pt or Pt,Ni"
+      },
+      "height": {
+        "type": "string",
+        "title": "Height (Å)",
+        "description": "Adsorption height in angstroms above the topmost slab atom, or above the site along its outward normal for a cluster. Give several values separated by commas for a sweep. Several values give one candidate per height.",
+        "default": "2.0",
+        "ui_placeholder": "2.0 or 1.9,2.0,2.1"
+      },
+      "orientation": {
+        "type": "string",
+        "title": "Orientation",
+        "description": "Molecule axis along the surface normal (vertical), flat on the surface (horizontal), at 45 degrees (tilted), or all three. Single atoms are always placed once. 'all' places every orientation, each as its own candidate.",
+        "default": "vertical",
+        "enum": [
+          "vertical",
+          "horizontal",
+          "tilted",
+          "all"
+        ],
+        "enumNames": [
+          "Vertical",
+          "Horizontal",
+          "Tilted (45°)",
+          "All Three"
+        ],
+        "ui_widget": "radio"
+      },
+      "model_family": {
+        "type": "string",
+        "title": "Model Family",
+        "description": "Select the machine learning force field family.",
+        "enum": [
+          "mace",
+          "orb",
+          "chgnet",
+          "mattersim",
+          "uma",
+          "nequip",
+          "sevennet",
+          "matgl",
+          "pet"
+        ],
+        "enumNames": [
+          "MACE",
+          "ORB",
+          "CHGNet",
+          "MatterSim",
+          "UMA",
+          "NequIP",
+          "SevenNet",
+          "MatGL",
+          "PET"
+        ],
+        "default": "mace",
+        "ui_widget": "select"
+      },
+      "calculator_type": {
+        "type": "string",
+        "title": "Calculator Type (Variant)",
+        "description": "Select the specific model variant. Every candidate structure is relaxed with this model, so their energies can be compared.",
+        "default": "mace-medium",
+        "ui_widget": "linked_select",
+        "ui_options": {
+          "source_field": "model_family",
+          "option_map": {
+            "mace": [
+              "mace-small",
+              "mace-medium",
+              "mace-large",
+              "mace-small-d3",
+              "mace-medium-d3",
+              "mace-large-d3"
+            ],
+            "orb": [
+              "orb-v3-conservative-20-omat",
+              "orb-v3-conservative-inf-omat",
+              "orb-v3-direct-20-omat",
+              "orb-v3-direct-inf-omat",
+              "orb-v3-conservative-20-mpa",
+              "orb-v3-conservative-inf-mpa",
+              "orb-v3-direct-20-mpa",
+              "orb-v3-direct-inf-mpa",
+              "orb-v3-conservative-omol",
+              "orb-v3-direct-omol",
+              "orb-v2",
+              "orb-d3-v2",
+              "orb-d3-sm-v2",
+              "orb-d3-xs-v2",
+              "orb-mptraj-only-v2"
+            ],
+            "chgnet": [
+              "chgnet"
+            ],
+            "mattersim": [
+              "mattersim"
+            ],
+            "uma": [
+              "uma-s",
+              "uma-m"
+            ],
+            "nequip": [
+              "nequip"
+            ],
+            "sevennet": [
+              "sevennet-0",
+              "sevennet-l3i5",
+              "sevennet-omat24",
+              "sevennet-mf-ompa"
+            ],
+            "matgl": [
+              "matgl"
+            ],
+            "pet": [
+              "pet-oam-l",
+              "pet-oam-xl",
+              "pet-mad-s",
+              "pet-omat-s",
+              "pet-omat-l"
+            ]
+          },
+          "default_map": {
+            "mace": "mace-medium",
+            "orb": "orb-v2",
+            "chgnet": "chgnet",
+            "mattersim": "mattersim",
+            "uma": "uma-s",
+            "nequip": "nequip",
+            "sevennet": "sevennet-0",
+            "matgl": "matgl",
+            "pet": "pet-omat-s"
+          }
+        }
+      },
+      "device": {
+        "type": "string",
+        "title": "Compute Device",
+        "description": "Run the MLFF relaxation on CPUs or on a GPU. On GPU, the DFT single points also run on the GPU build of Quantum ESPRESSO.",
+        "enum": [
+          "cpu",
+          "cuda"
+        ],
+        "enumNames": [
+          "CPU",
+          "GPU"
+        ],
+        "default": "cpu",
+        "ui_widget": "radio"
+      },
+      "optimizer": {
+        "type": "string",
+        "title": "ASE Optimizer",
+        "description": "Optimization algorithm used to relax the structure.",
+        "enum": [
+          "BFGS",
+          "FIRE",
+          "LBFGS"
+        ],
+        "default": "BFGS",
+        "ui_widget": "radio"
+      },
+      "fmax": {
+        "type": "number",
+        "title": "Force Convergence Threshold (eV/Å)",
+        "description": "Optimization stops when the largest force falls below this threshold. Must be greater than 0.",
+        "default": 0.01,
+        "exclusiveMinimum": 0,
+        "ui_help": "Optimization stops when max force is below this threshold."
+      },
+      "rattle_stdev": {
+        "type": "number",
+        "title": "Rattle Standard Deviation (Å)",
+        "description": "Randomly displaces atoms by this standard deviation before each relaxation. Use 0 to start from the built geometry.",
+        "default": 0,
+        "minimum": 0,
+        "ui_help": "Randomly displaces atoms by this standard deviation before optimizing if > 0."
+      },
+      "top_k": {
+        "type": "integer",
+        "title": "Sites Checked with DFT",
+        "description": "How many of the most stable MLFF sites get a DFT single point. More sites give a safer final answer at a higher cost; a value above the number of sites checks every site.",
+        "default": 3,
+        "minimum": 1,
+        "ui_widget": "number_input"
+      },
+      "registry.pseudopotentials_map": {
+        "type": "object",
+        "title": "Pseudopotential Map",
+        "description": "Map each element symbol to its UPF filename (e.g. {\"Pt\": \"Pt.pbe-n-rrkjus_psl.1.0.0.UPF\", \"C\": ..., \"O\": ...}). Include the slab's and the adsorbate's elements. Used for every DFT single point.",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "default": {}
+      },
+      "control_params": {
+        "type": "object",
+        "title": "CONTROL Parameters",
+        "description": "Controls the overall calculation behavior: convergence thresholds, output verbosity, and restart mode. One set for every DFT single point.",
+        "properties": {
+          "restart_mode": {
+            "type": "string",
+            "title": "Restart Mode",
+            "description": "from_scratch: start fresh. restart: continue from previous outdir.",
+            "enum": [
+              "from_scratch",
+              "restart"
+            ],
+            "enumNames": [
+              "From Scratch",
+              "Restart from Previous Run"
+            ],
+            "default": "from_scratch",
+            "ui_widget": "select"
+          },
+          "verbosity": {
+            "type": "string",
+            "title": "Output Verbosity",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "enumNames": [
+              "Low (default)",
+              "High (debugging)"
+            ],
+            "default": "low",
+            "ui_widget": "select"
+          },
+          "wf_collect": {
+            "type": "boolean",
+            "title": "Collect Wavefunctions",
+            "description": "Write wavefunctions to disk. Required for post-processing and continuation jobs.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "tstress": {
+            "type": "boolean",
+            "title": "Compute Stress Tensor",
+            "description": "Required for vc-relax. Adds modest overhead for SCF/relax.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "tprnfor": {
+            "type": "boolean",
+            "title": "Print Forces",
+            "description": "Print Hellmann-Feynman forces on atoms. Required for relax/vc-relax.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "etot_conv_thr": {
+            "type": "number",
+            "title": "Total Energy Conv. Threshold (Ry/cell)",
+            "description": "Ionic relaxation stops when ΔE < this per unit cell. Typical: 1e-4 Ry (tight: 1e-5 Ry).",
+            "default": 0.0001
+          },
+          "forc_conv_thr": {
+            "type": "number",
+            "title": "Force Conv. Threshold (Ry/Bohr)",
+            "description": "Ionic relaxation stops when max force < this. Typical: 1e-3 Ry/Bohr (tight: 1e-4).",
+            "default": 0.001
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced CONTROL Overrides",
+            "description": "Optional raw key/value overrides merged into the CONTROL namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional CONTROL namelist keys."
+          }
+        },
+        "default": {
+          "restart_mode": "from_scratch",
+          "verbosity": "low",
+          "wf_collect": true,
+          "tstress": true,
+          "tprnfor": true,
+          "etot_conv_thr": 0.0001,
+          "forc_conv_thr": 0.001
+        }
+      },
+      "system_params": {
+        "type": "object",
+        "title": "SYSTEM Parameters",
+        "description": "Controls the electronic structure: basis set cutoffs, exchange-correlation functional, spin, and DFT+U. One set for every checked site, so their energies can be compared.",
+        "properties": {
+          "ecutwfc": {
+            "type": "number",
+            "title": "Wavefunction Cutoff (Ry)",
+            "description": "Kinetic energy cutoff for plane-wave basis. Typical: 40-80 Ry for NC pseudos; 30-60 Ry for PAW/US. Check your pseudopotential's recommended value.",
+            "default": 40,
+            "ui_help": "Higher = more accurate but slower. Check the pseudopotential's recommended cutoff."
+          },
+          "ecutrho": {
+            "type": "number",
+            "title": "Charge Density Cutoff (Ry)",
+            "description": "Must be >= 4*ecutwfc for NC; 8-12*ecutwfc for US/PAW pseudos.",
+            "default": 320
+          },
+          "occupations": {
+            "type": "string",
+            "title": "Occupations",
+            "description": "smearing: metals and systems needing fractional occupations. fixed: insulators/semiconductors (requires correct number of electrons). tetrahedra: accurate DOS for post-processing.",
+            "enum": [
+              "smearing",
+              "fixed",
+              "tetrahedra",
+              "tetrahedra_opt",
+              "from_input"
+            ],
+            "enumNames": [
+              "Smearing (metals, default)",
+              "Fixed (insulators/semiconductors)",
+              "Tetrahedra (accurate DOS)",
+              "Tetrahedra Optimized (Bloechl)",
+              "From Input (manual occupations)"
+            ],
+            "default": "smearing",
+            "ui_widget": "select"
+          },
+          "smearing": {
+            "type": "string",
+            "title": "Smearing Type",
+            "description": "Methfessel-Paxton (mp) or cold smearing (mv) recommended for metals. Gaussian for insulators if smearing is needed.",
+            "enum": [
+              "mp",
+              "mv",
+              "gaussian",
+              "fd",
+              "marzari-vanderbilt",
+              "methfessel-paxton",
+              "fermi-dirac"
+            ],
+            "enumNames": [
+              "Methfessel-Paxton (mp) — recommended metals",
+              "Marzari-Vanderbilt cold smearing (mv)",
+              "Gaussian",
+              "Fermi-Dirac (fd)",
+              "Marzari-Vanderbilt (alias)",
+              "Methfessel-Paxton (alias)",
+              "Fermi-Dirac (alias)"
+            ],
+            "default": "mp",
+            "ui_widget": "select"
+          },
+          "degauss": {
+            "type": "number",
+            "title": "Smearing Width (Ry)",
+            "description": "Broadening width. Too large = unphysical; too small = hard convergence. Typical: 0.01-0.05 Ry for metals.",
+            "default": 0.02
+          },
+          "nspin": {
+            "type": "integer",
+            "title": "Spin Polarization",
+            "description": "1: non-spin-polarized. 2: spin-polarized (collinear). 4: non-collinear / spin-orbit.",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "enumNames": [
+              "1 — Non-spin-polarized",
+              "2 — Spin-polarized (collinear)",
+              "4 — Non-collinear / Spin-orbit (SOC)"
+            ],
+            "default": 1,
+            "ui_widget": "select"
+          },
+          "input_dft": {
+            "type": "string",
+            "title": "DFT Functional Override",
+            "description": "Override the functional embedded in the pseudopotential. Leave blank to use the pseudopotential default.",
+            "enum": [
+              "",
+              "pbe",
+              "pbesol",
+              "bp",
+              "pw91",
+              "lda",
+              "pz",
+              "vwn",
+              "vwn-rpa",
+              "b3lyp",
+              "hf",
+              "hse",
+              "gaup",
+              "scan",
+              "r2scan",
+              "tb09"
+            ],
+            "enumNames": [
+              "— Default (from pseudopotential) —",
+              "PBE (GGA, standard)",
+              "PBEsol (GGA, solids)",
+              "BP (Becke-Perdew)",
+              "PW91 (GGA)",
+              "LDA (generic)",
+              "PZ (Perdew-Zunger LDA)",
+              "VWN (LDA correlation)",
+              "VWN-RPA",
+              "B3LYP (hybrid)",
+              "HF (exact exchange)",
+              "HSE (range-separated hybrid)",
+              "Gaussian-Perdew (GauP)",
+              "SCAN (meta-GGA)",
+              "r2SCAN (regularized meta-GGA)",
+              "TB09 (Tran-Blaha, bandgaps)"
+            ],
+            "default": "",
+            "ui_widget": "select"
+          },
+          "vdw_corr": {
+            "type": "string",
+            "title": "van der Waals Correction",
+            "description": "Add dispersion correction. Grimme-D3 is broadly recommended. Required for 2D materials, molecular adsorption, layered systems.",
+            "enum": [
+              "",
+              "grimme-d2",
+              "grimme-d3",
+              "dft-d3",
+              "ts",
+              "ts-vdw",
+              "tkatchenko-scheffler",
+              "xdm",
+              "ddk"
+            ],
+            "enumNames": [
+              "— None —",
+              "Grimme D2",
+              "Grimme D3 (recommended)",
+              "DFT-D3 (alias for D3)",
+              "Tkatchenko-Scheffler (TS)",
+              "TS-vdW (alias)",
+              "Tkatchenko-Scheffler (alias)",
+              "XDM (exchange-dipole moment)",
+              "DDK (for phonon calculations)"
+            ],
+            "default": "",
+            "ui_widget": "select"
+          },
+          "lda_plus_u": {
+            "type": "boolean",
+            "title": "Enable DFT+U (Hubbard U)",
+            "description": "Apply on-site Coulomb correction for d/f electrons. Required for correlated oxides (NiO, VO2, TiO2 in some cases).",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "Hubbard_U": {
+            "type": "object",
+            "title": "Hubbard U Values (Ry)",
+            "description": "Map element to U value in Ry (e.g. {\"Ti\": 0.294, \"O\": 0.0}). Only used if DFT+U is enabled.",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced SYSTEM Overrides",
+            "description": "Optional raw key/value overrides merged into the SYSTEM namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional SYSTEM namelist keys."
+          }
+        },
+        "default": {
+          "ecutwfc": 40,
+          "ecutrho": 320,
+          "occupations": "smearing",
+          "smearing": "mp",
+          "degauss": 0.02,
+          "nspin": 1,
+          "lda_plus_u": false
+        }
+      },
+      "electrons_params": {
+        "type": "object",
+        "title": "ELECTRONS Parameters",
+        "description": "Controls the SCF self-consistency loop: convergence, charge mixing, and diagonalization algorithm. One set for every DFT single point.",
+        "properties": {
+          "conv_thr": {
+            "type": "number",
+            "title": "SCF Convergence Threshold (Ry)",
+            "description": "SCF stops when total energy change < conv_thr. Typical: 1e-6 Ry. For vc-relax, use 10x tighter than etot_conv_thr (e.g. 1e-8).",
+            "default": 1e-06
+          },
+          "mixing_beta": {
+            "type": "number",
+            "title": "Charge Mixing Beta",
+            "description": "Fraction of new charge density mixed in each SCF step. Lower (0.1-0.2) for hard cases; higher (0.5-0.7) for simple metals. Default: 0.3.",
+            "default": 0.3
+          },
+          "mixing_mode": {
+            "type": "string",
+            "title": "Charge Mixing Mode",
+            "description": "plain: simple Broyden. TF: Thomas-Fermi (for large unit cells). local-TF: local Thomas-Fermi (for inhomogeneous systems, surfaces).",
+            "enum": [
+              "plain",
+              "TF",
+              "local-TF"
+            ],
+            "enumNames": [
+              "Plain (default, bulk/molecules)",
+              "Thomas-Fermi (large unit cells)",
+              "Local Thomas-Fermi (surfaces, interfaces)"
+            ],
+            "default": "plain",
+            "ui_widget": "select"
+          },
+          "electron_maxstep": {
+            "type": "integer",
+            "title": "Max SCF Iterations",
+            "description": "Maximum number of self-consistency iterations. Increase to 200+ for difficult systems.",
+            "default": 100
+          },
+          "diagonalization": {
+            "type": "string",
+            "title": "Diagonalization Algorithm",
+            "description": "davidson: fast for most systems. cg: more robust for difficult convergence. rmm-davidson: efficient for large systems.",
+            "enum": [
+              "david",
+              "cg",
+              "ppcg",
+              "rmm-davidson"
+            ],
+            "enumNames": [
+              "Davidson (david) — default, fast",
+              "Conjugate Gradient (cg) — robust",
+              "Projected preconditioned CG (ppcg)",
+              "RMM-Davidson — large systems"
+            ],
+            "default": "david",
+            "ui_widget": "select"
+          },
+          "advanced_parameters": {
+            "type": "object",
+            "title": "Advanced ELECTRONS Overrides",
+            "description": "Optional raw key/value overrides merged into the ELECTRONS namelist.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "ui_widget": "text_input",
+            "ui_help": "JSON object of additional ELECTRONS namelist keys."
+          }
+        },
+        "default": {
+          "conv_thr": 1e-06,
+          "mixing_beta": 0.3,
+          "mixing_mode": "plain",
+          "electron_maxstep": 100,
+          "diagonalization": "david"
+        }
+      },
+      "qe_kpoints": {
+        "type": "object",
+        "title": "K-Points Settings",
+        "description": "Monkhorst-Pack k-point mesh for every DFT single point. Enable auto-detect to let the platform choose (6x6x1 for slabs); set Kz = 1 by hand for slabs.",
+        "properties": {
+          "auto_detect": {
+            "type": "boolean",
+            "title": "Auto-Detect K-Mesh (Recommended)",
+            "description": "Automatically sets 6x6x6 for bulk and 6x6x1 for slabs based on your structure.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "kx": {
+            "type": "integer",
+            "title": "Kx",
+            "description": "K-points along a*. For surfaces, this should match the in-plane periodicity.",
+            "default": 6
+          },
+          "ky": {
+            "type": "integer",
+            "title": "Ky",
+            "description": "K-points along b*.",
+            "default": 6
+          },
+          "kz": {
+            "type": "integer",
+            "title": "Kz",
+            "description": "K-points along c*. Set to 1 for slabs/surfaces (no periodicity normal to surface).",
+            "default": 6
+          },
+          "koffset": {
+            "type": "string",
+            "title": "K-Mesh Offset",
+            "description": "Monkhorst-Pack grid shift along each axis, format \"kx,ky,kz\". Use \"0,0,0\" for a Gamma-centered mesh.",
+            "default": "0,0,0",
+            "ui_placeholder": "e.g., 0,0,0"
+          }
+        },
+        "default": {
+          "auto_detect": true,
+          "kx": 6,
+          "ky": 6,
+          "kz": 6,
+          "koffset": "0,0,0"
+        }
+      },
+      "nproc": {
+        "type": "integer",
+        "title": "Number of MPI Processors",
+        "description": "Total MPI ranks. Should divide evenly across nk (k-point pools).",
+        "default": 1
+      },
+      "nk": {
+        "type": "integer",
+        "title": "K-Point Pools (MPI)",
+        "description": "Splits k-points across MPI groups for parallelization. Must divide nproc. Typical: nproc / number_of_kpoints."
+      },
+      "nd": {
+        "type": "integer",
+        "title": "Task Groups (nd)",
+        "description": "(Advanced) Number of task groups for linear algebra. Leave blank unless you know what you are doing."
+      },
+      "threads": {
+        "type": "integer",
+        "title": "OpenMP Threads per Rank",
+        "description": "OMP threads per MPI rank. Set to 1 for pure MPI (recommended for most cases)."
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the MLFF relaxation and every DFT single point",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory (GiB) requested for the MLFF relaxation and every DFT single point",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage (GiB) requested for the MLFF relaxation and every DFT single point",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes for the whole run, all steps together.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "bulk_source",
+      "supercell",
+      "adsorbate",
+      "height",
+      "orientation",
+      "model_family",
+      "calculator_type",
+      "device",
+      "optimizer",
+      "fmax",
+      "top_k",
+      "registry.pseudopotentials_map",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "shortcut"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "shortcut_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "binary"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "binary_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "miller_params",
+            "input_file"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "mp"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "mp_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "cod"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cod_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "device": {
+              "const": "cuda"
+            }
+          },
+          "required": [
+            "device"
+          ]
+        },
+        "then": {
+          "properties": {
+            "gpu_request": {
+              "type": "number",
+              "title": "GPU Request",
+              "description": "GPUs requested for the MLFF relaxation and each DFT single point. A GPU run uses one GPU, so this stays 1.",
+              "default": 1,
+              "minimum": 1,
+              "maximum": 1,
+              "readOnly": true
+            }
+          },
+          "required": [
+            "gpu_request"
+          ]
+        },
+        "else": {
+          "properties": {
+            "gpu_request": {
+              "type": "number",
+              "title": "GPU Request",
+              "description": "GPUs requested for the MLFF relaxation and each DFT single point. CPU runs do not use a GPU, so this stays 0.",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "readOnly": true
+            }
+          },
+          "required": [
+            "gpu_request"
+          ]
+        }
+      }
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "best_site": {
+        "type": "string",
+        "title": "Most Stable Site",
+        "description": "Lowest DFT energy among the checked sites.",
+        "ui_widget": "metric_card"
+      },
+      "best_gap_eV": {
+        "type": "number",
+        "title": "Gap to Runner-Up (eV)",
+        "description": "How much higher the second most stable checked site lies (DFT). Gaps of a few tens of meV may be within the error of using MLFF geometries.",
+        "ui_widget": "metric_card"
+      },
+      "ml_dft_agree": {
+        "type": "boolean",
+        "title": "MLFF and DFT Agree",
+        "description": "True when DFT confirms the MLFF's most stable site.",
+        "ui_widget": "metric_card"
+      },
+      "best_site_structure": {
+        "type": "string",
+        "format": "uri",
+        "title": "Most Stable Site (.cif)",
+        "description": "The slab with the adsorbate on the most stable site (MLFF-relaxed).",
+        "ui_widget": "matterviz"
+      },
+      "ml_ranked_sites": {
+        "type": "array",
+        "title": "Sites by MLFF Energy",
+        "description": "Every candidate, most stable first.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ml_delta_eV": {
+        "type": "array",
+        "title": "MLFF Energy above the Best (eV)",
+        "items": {
+          "type": "number"
+        }
+      },
+      "dft_ranked_sites": {
+        "type": "array",
+        "title": "Checked Sites by DFT Energy",
+        "description": "The checked sites whose DFT single point finished, most stable first.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dft_delta_eV": {
+        "type": "array",
+        "title": "DFT Energy above the Best (eV)",
+        "items": {
+          "type": "number"
+        }
+      },
+      "slab_structure": {
+        "type": "string",
+        "format": "uri",
+        "title": "Clean Slab (.cif)",
+        "description": "The surface the adsorbate was placed on.",
+        "ui_widget": "matterviz"
+      },
+      "ml_ranking_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "MLFF Ranking (CSV)",
+        "description": "Every candidate with its MLFF energy, and which went on to DFT.",
+        "ui_widget": "download_link"
+      },
+      "site_results": {
+        "type": "string",
+        "format": "uri",
+        "title": "Site Results (JSON)",
+        "description": "DFT and MLFF energies of the checked sites, agreement, and failed sites.",
+        "ui_widget": "txtv"
+      },
+      "site_results_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "Site Results (CSV)",
+        "ui_widget": "download_link"
+      }
+    }
+  },
+  "output_ui_schema": {
+    "best_site_structure": {
+      "ui:widget": "matterviz",
+      "ui:title": "Most Stable Site (3D)",
+      "ui:default_visualize": true
+    },
+    "best_site": {
+      "ui:widget": "metric_card",
+      "ui:title": "Most Stable Site"
+    },
+    "best_gap_eV": {
+      "ui:widget": "metric_card",
+      "ui:title": "Gap to Runner-Up (eV)"
+    },
+    "ml_dft_agree": {
+      "ui:widget": "metric_card",
+      "ui:title": "MLFF and DFT Agree"
+    },
+    "dft_ranked_sites": {
+      "ui:widget": "custom_plot",
+      "ui:title": "DFT Energy above the Best Site",
+      "ui:options": {
+        "type": "line",
+        "x_source": "dft_ranked_sites",
+        "y_source": "dft_delta_eV"
+      }
+    },
+    "dft_delta_eV": {
+      "ui:classNames": "hidden-element"
+    },
+    "ml_ranked_sites": {
+      "ui:widget": "custom_plot",
+      "ui:title": "MLFF Energy above the Best Site",
+      "ui:options": {
+        "type": "line",
+        "x_source": "ml_ranked_sites",
+        "y_source": "ml_delta_eV"
+      }
+    },
+    "ml_delta_eV": {
+      "ui:classNames": "hidden-element"
+    },
+    "slab_structure": {
+      "ui:widget": "matterviz",
+      "ui:title": "Clean Slab (3D)"
+    },
+    "ml_ranking_csv": {
+      "ui:widget": "download_link",
+      "ui:title": "MLFF Ranking (CSV)"
+    },
+    "site_results": {
+      "ui:widget": "txtv",
+      "ui:title": "Site Results (JSON)"
+    },
+    "site_results_csv": {
+      "ui:widget": "download_link",
+      "ui:title": "Site Results (CSV)"
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "NO_INPUT_MODE": {
+      "trigger": "No bulk source settings were submitted.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Choose a bulk source and fill in its settings.'"
+    },
+    "MISSING_INPUT_FILE": {
+      "trigger": "The uploaded-file source was chosen without a structure file.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the input file field. Show: 'Upload a bulk structure file.'"
+    },
+    "INVALID_INPUT_FILE": {
+      "trigger": "The uploaded structure file cannot be read.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the input file field. Show: 'Upload a valid CIF, POSCAR or other readable structure file.'"
+    },
+    "INVALID_MILLER_INDEX": {
+      "trigger": "The Miller index is not three or four integers, or is all zero.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Enter the Miller index as three integers (h k l) or four (h k i l), not all zero.'"
+    },
+    "INVALID_SLAB_PARAMETERS": {
+      "trigger": "A slab or source setting is out of range: thickness, vacuum, shift, normal search, lattice constants, energy above hull or COD ID.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Correct the highlighted slab settings and run again.'"
+    },
+    "MISSING_LATTICE_PARAMETER": {
+      "trigger": "The element has no built-in lattice constant, or hcp has no c constant.",
+      "recoverable": true,
+      "field": "shortcut_params",
+      "ui_action": "Highlight the shortcut params field. Show: 'Provide Lattice a (and Lattice c for hcp) for this element.'"
+    },
+    "INVALID_SHORTCUT_STRUCTURE": {
+      "trigger": "The element symbol and crystal structure cannot form a bulk.",
+      "recoverable": true,
+      "field": "shortcut_params",
+      "ui_action": "Highlight the shortcut params field. Show: 'Check the element symbol and crystal structure.'"
+    },
+    "UNKNOWN_PROTOTYPE": {
+      "trigger": "The prototype is not in the built-in table.",
+      "recoverable": true,
+      "field": "binary_params",
+      "ui_action": "Highlight the binary params field. Show: 'Choose a prototype from the list.'"
+    },
+    "INVALID_PROTOTYPE_ELEMENTS": {
+      "trigger": "The element list does not match the prototype's sites or contains an invalid symbol.",
+      "recoverable": true,
+      "field": "binary_params",
+      "ui_action": "Highlight the binary params field. Show: 'List one valid element symbol per prototype site.'"
+    },
+    "MISSING_MP_QUERY": {
+      "trigger": "Materials Project was chosen without an ID or formula.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Enter a Materials Project ID or a formula.'"
+    },
+    "INVALID_MP_ID": {
+      "trigger": "The Materials Project ID is not of the form mp-<number>.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Enter an ID such as mp-149.'"
+    },
+    "MP_NO_MATCHING_ENTRY": {
+      "trigger": "No Materials Project entry matches the formula within the energy-above-hull limit.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Check the formula or raise the energy-above-hull limit.'"
+    },
+    "COD_ENTRY_NOT_FOUND": {
+      "trigger": "The COD entry number does not exist.",
+      "recoverable": true,
+      "field": "cod_params",
+      "ui_action": "Highlight the cod params field. Show: 'Check the COD entry number.'"
+    },
+    "COD_ENTRY_UNREADABLE": {
+      "trigger": "The COD entry cannot be read as a crystal structure.",
+      "recoverable": true,
+      "field": "cod_params",
+      "ui_action": "Highlight the cod params field. Show: 'Choose a different COD entry.'"
+    },
+    "SLAB_GENERATION_FAILED": {
+      "trigger": "No slab could be cleaved for the Miller index with any fallback strategy.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Try a different Miller index, a thicker slab, symmetric terminations off, or shift 0.0.'"
+    },
+    "INVALID_SUPERCELL_MATRIX": {
+      "trigger": "The supercell repeats are not whole numbers, or the matrix is not 9 integers with a non-singular in-plane block.",
+      "recoverable": true,
+      "field": "supercell",
+      "ui_action": "Highlight the supercell field. Show: 'Enter 9 comma-separated integers whose in-plane block is non-singular.'"
+    },
+    "UNKNOWN_ADSORBATE": {
+      "trigger": "The adsorbate is not an ASE molecule name, an element symbol or a built-in.",
+      "recoverable": true,
+      "field": "adsorbate",
+      "ui_action": "Highlight Adsorbate. Show: 'Use an ASE molecule name such as CO, H2O or NH3, an element symbol, or OH or H.'"
+    },
+    "INVALID_SITE_ELEMENT": {
+      "trigger": "Site Element(s) contains a path separator or a control character, or is longer than 64 characters.",
+      "recoverable": true,
+      "field": "site_element",
+      "ui_action": "Highlight Site Element(s). Show: 'Enter element symbols separated by commas, or leave it blank.'"
+    },
+    "INVALID_HEIGHT": {
+      "trigger": "Height is empty or contains something other than finite numbers.",
+      "recoverable": true,
+      "field": "height",
+      "ui_action": "Highlight Height. Show: 'Enter one or more heights in angstroms separated by commas, for example 1.9,2.0,2.1.'"
+    },
+    "INVALID_ORIENTATION": {
+      "trigger": "Orientation is not vertical, horizontal, tilted or all.",
+      "recoverable": true,
+      "field": "orientation",
+      "ui_action": "Highlight Orientation. Show: 'Choose vertical, horizontal, tilted or all.'"
+    },
+    "NO_MATCHING_SITE": {
+      "trigger": "The host has no site of the chosen type next to the chosen element(s).",
+      "recoverable": true,
+      "field": "site_element",
+      "ui_action": "Highlight Site Element. Show: 'One site type (ontop, bridge or hollow) has no matching site on this surface. Clear the element filter or use another surface.'"
+    },
+    "INVALID_ADSORBATE_PARAMS": {
+      "trigger": "The adsorbate placement settings could not be read, or a switch is not true or false.",
+      "recoverable": true,
+      "field": "adsorbate",
+      "ui_action": "Highlight Adsorbate Placement. Show: 'Check the adsorbate placement settings.'"
+    },
+    "INVALID_OPTIMIZER": {
+      "trigger": "The optimizer is not one of BFGS, FIRE or LBFGS.",
+      "recoverable": true,
+      "field": "optimizer",
+      "ui_action": "Highlight the optimizer choice. Show: 'Choose BFGS, FIRE or LBFGS.'"
+    },
+    "INVALID_OPTIMIZATION_PARAMETERS": {
+      "trigger": "The force threshold is zero or negative, or the rattle standard deviation is negative.",
+      "recoverable": true,
+      "field": "fmax",
+      "ui_action": "Highlight the settings. Show: 'The force threshold must be greater than 0 and the rattle standard deviation cannot be negative.'"
+    },
+    "INVALID_COMPUTE_DEVICE": {
+      "trigger": "The compute device is neither CPU nor GPU.",
+      "recoverable": true,
+      "field": "device",
+      "ui_action": "Highlight the device choice. Show: 'Choose CPU or GPU.'"
+    },
+    "INVALID_CALCULATOR_TYPE": {
+      "trigger": "The selected model variant has no configured calculation environment.",
+      "recoverable": true,
+      "field": "calculator_type",
+      "ui_action": "Highlight the model variant. Show: 'This model variant is not available. Pick another variant.'"
+    },
+    "MISSING_PSEUDOPOTENTIAL": {
+      "trigger": "A required pseudopotential could not be resolved from the map/file or downloaded from the QE repository.",
+      "recoverable": false,
+      "field": "registry.pseudopotentials_map",
+      "ui_action": "Block execution. Show: 'Pseudopotential missing for one or more elements. Check that the map keys match the element symbols and the UPF filenames are valid.'"
+    },
+    "INVALID_PSEUDOPOTENTIAL_NAME": {
+      "trigger": "An entry of a pseudopotential map is empty or is not a plain file name (it contains a folder path).",
+      "recoverable": true,
+      "field": "registry.pseudopotentials_map",
+      "ui_action": "Highlight the pseudopotential map. Show: 'Give each pseudopotential as a plain file name without folders.'"
+    },
+    "MISSING_PSEUDOPOTENTIALS": {
+      "trigger": "No pseudopotential map for the convergence scans, or, with reuse off, for the geometry optimisation or the E-V curve.",
+      "recoverable": true,
+      "field": "registry.pseudopotentials_map",
+      "ui_action": "Show the message: it names the step. Provide a pseudopotential file for every element in the structure."
+    },
+    "SCF_CONVERGENCE_FAILED": {
+      "trigger": "Electron SCF iterations reached maxstep without convergence.",
+      "recoverable": true,
+      "field": "electrons_params",
+      "ui_action": "Show calculation error: 'SCF failed to converge. Try: (1) lower mixing_beta to 0.1-0.2, (2) switch to CG diagonalization, (3) increase electron_maxstep, (4) check your pseudopotential is compatible with your functional.'"
+    },
+    "INVALID_PARALLEL_SETTINGS": {
+      "trigger": "The number of MPI processes, k-point pools, task groups or threads is not a positive whole number, the k-point pools do not divide the process count evenly, or the process count is larger than the CPUs requested.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Highlight the parallelization settings of the step named in the message. Show: 'Processes, pools, task groups and threads must be positive whole numbers. Pools must divide the process count, and the process count cannot exceed the requested CPUs.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU below 1, memory or storage below 1, GPU below 0 or above 1, or GPU execution requested with 0 GPUs.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the hardware step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1, and GPU must be 0 or 1 (GPU execution needs 1).'"
+    },
+    "INVALID_TOP_K": {
+      "trigger": "The number of sites checked with DFT is below 1.",
+      "recoverable": true,
+      "field": "top_k",
+      "ui_action": "Highlight Sites Checked with DFT. Show: 'Check at least one site with DFT.'"
+    },
+    "MISSING_SITE_ENERGY": {
+      "trigger": "The MLFF relaxation returned no energy for one or more sites.",
+      "recoverable": true,
+      "field": "calculator_type",
+      "ui_action": "Show: 'The MLFF relaxation did not finish for every site. See the MLFF step logs.'"
+    },
+    "MISSING_SITE_STRUCTURE": {
+      "trigger": "The MLFF relaxation returned no relaxed structure for one or more sites.",
+      "recoverable": true,
+      "field": "calculator_type",
+      "ui_action": "Show: 'The MLFF relaxation did not finish for every site. See the MLFF step logs.'"
+    },
+    "DFT_SCF_FAILED": {
+      "trigger": "The DFT single point failed for every checked site.",
+      "recoverable": true,
+      "field": "electrons_params",
+      "ui_action": "Show: 'No DFT single point finished. Check the pseudopotentials and SCF settings (lower mixing beta, more iterations).'"
+    },
+    "UNREADABLE_RESULTS_METADATA": {
+      "trigger": "A DFT result file could not be read.",
+      "recoverable": false,
+      "field": "control_params",
+      "ui_action": "Show: 'A DFT result could not be read. See the step logs.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "bulk_source",
+      "shortcut_params",
+      "binary_params",
+      "miller_params",
+      "input_file",
+      "mp_params",
+      "cod_params",
+      "supercell",
+      "adsorbate",
+      "site_element",
+      "height",
+      "orientation",
+      "model_family",
+      "calculator_type",
+      "device",
+      "optimizer",
+      "fmax",
+      "rattle_stdev",
+      "top_k",
+      "registry.pseudopotentials_map",
+      "control_params",
+      "system_params",
+      "electrons_params",
+      "qe_kpoints",
+      "nproc",
+      "nk",
+      "nd",
+      "threads",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "registry.pseudopotentials_map": {
+      "ui:options": {
+        "keyLabel": "Element Symbol",
+        "keyPlaceholder": "e.g. Si, Fe, O",
+        "valueLabel": "Pseudopotential File",
+        "valuePlaceholder": "Pseudopotential"
+      }
+    },
+    "ui:layout": {
+      "bulk_source": {
+        "width": "full"
+      },
+      "shortcut_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "shortcut"
+          ]
+        }
+      },
+      "binary_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "binary"
+          ]
+        }
+      },
+      "miller_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "file"
+          ]
+        }
+      },
+      "input_file": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "file"
+          ]
+        }
+      },
+      "mp_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "mp"
+          ]
+        }
+      },
+      "cod_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "cod"
+          ]
+        }
+      },
+      "supercell": {
+        "width": "full"
+      },
+      "adsorbate": {
+        "width": "half"
+      },
+      "site_element": {
+        "width": "half"
+      },
+      "height": {
+        "width": "half"
+      },
+      "orientation": {
+        "width": "half"
+      },
+      "model_family": {
+        "width": "half"
+      },
+      "calculator_type": {
+        "width": "half"
+      },
+      "device": {
+        "width": "full"
+      },
+      "optimizer": {
+        "width": "half"
+      },
+      "fmax": {
+        "width": "half"
+      },
+      "rattle_stdev": {
+        "width": "half"
+      },
+      "top_k": {
+        "width": "full"
+      },
+      "registry.pseudopotentials_map": {
+        "width": "full"
+      },
+      "control_params": {
+        "width": "full"
+      },
+      "system_params": {
+        "width": "full"
+      },
+      "electrons_params": {
+        "width": "full"
+      },
+      "qe_kpoints": {
+        "width": "full"
+      },
+      "nproc": {
+        "width": "half"
+      },
+      "nk": {
+        "width": "half"
+      },
+      "nd": {
+        "width": "half"
+      },
+      "threads": {
+        "width": "half"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": [
+    "bulk_source",
+    "model_family"
+  ]
+}

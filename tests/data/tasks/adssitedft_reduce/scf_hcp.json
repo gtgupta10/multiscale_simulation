@@ -1,0 +1,6 @@
+{
+  "calculation_mode": "scf",
+  "success": true,
+  "n_atoms": 14,
+  "energy_eV": -2000.45
+}

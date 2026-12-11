@@ -1,0 +1,13 @@
+{
+  "material_name": "Si (manual)",
+  "mode": "bulk",
+  "area_A2": 12.34,
+  "gamma_eV_A2": 0.06401945,
+  "gamma_J_m2": 1.025707,
+  "inputs": {
+    "E_slab": -85.3,
+    "N_atoms": 16,
+    "E_bulk_per_atom": -5.43
+  },
+  "N_atoms_area_source": "explicit input"
+}

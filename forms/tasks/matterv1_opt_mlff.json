@@ -1,0 +1,604 @@
+{
+  "manifest_version": "1.41",
+  "execution": {
+    "task_name": "matterv1_opt_mlff.opt_mlff_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Machine Learning Force Field",
+    "display_name": "Geometry Optimization",
+    "description": "Geometry-optimize one or more structures with a single Machine Learning Force Field (MLFF) calculator.",
+    "doc_link": "machine-learning-force-field/mlff-optimization.html",
+    "ui_type": "wizard"
+  },
+  "ui_groups": [
+    {
+      "id": "model_settings",
+      "title": "Model & Optimizer Settings",
+      "description": "Configure the MLFF calculator and ASE optimizer parameters.",
+      "icon": "settings",
+      "fields": [
+        "model_family",
+        "calculator_type",
+        "optimizer",
+        "fmax",
+        "rattle_stdev"
+      ]
+    },
+    {
+      "id": "structure_input",
+      "title": "Structure Input",
+      "description": "Provide the structure(s) to optimize.",
+      "icon": "molecule",
+      "fields": [
+        "structure_input_mode",
+        "input_folder",
+        "input_files",
+        "input_file"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Hardware Resources",
+      "description": "Choose the compute device and override default hardware allocations.",
+      "icon": "cpu",
+      "fields": [
+        "device",
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "model_family": {
+        "type": "string",
+        "title": "Model Family",
+        "description": "Select the machine learning force field family.",
+        "enum": [
+          "mace",
+          "orb",
+          "chgnet",
+          "mattersim",
+          "uma",
+          "nequip",
+          "sevennet",
+          "matgl",
+          "pet"
+        ],
+        "enumNames": [
+          "MACE",
+          "ORB",
+          "CHGNet",
+          "MatterSim",
+          "UMA",
+          "NequIP",
+          "SevenNet",
+          "MatGL",
+          "PET"
+        ],
+        "default": "mace",
+        "ui_widget": "select"
+      },
+      "calculator_type": {
+        "type": "string",
+        "title": "Calculator Type (Variant)",
+        "description": "Select the specific model variant.",
+        "default": "mace-medium",
+        "ui_widget": "linked_select",
+        "ui_options": {
+          "source_field": "model_family",
+          "option_map": {
+            "mace": [
+              "mace-small",
+              "mace-medium",
+              "mace-large",
+              "mace-small-d3",
+              "mace-medium-d3",
+              "mace-large-d3"
+            ],
+            "orb": [
+              "orb-v3-conservative-20-omat",
+              "orb-v3-conservative-inf-omat",
+              "orb-v3-direct-20-omat",
+              "orb-v3-direct-inf-omat",
+              "orb-v3-conservative-20-mpa",
+              "orb-v3-conservative-inf-mpa",
+              "orb-v3-direct-20-mpa",
+              "orb-v3-direct-inf-mpa",
+              "orb-v3-conservative-omol",
+              "orb-v3-direct-omol",
+              "orb-v2",
+              "orb-d3-v2",
+              "orb-d3-sm-v2",
+              "orb-d3-xs-v2",
+              "orb-mptraj-only-v2"
+            ],
+            "chgnet": [
+              "chgnet"
+            ],
+            "mattersim": [
+              "mattersim"
+            ],
+            "uma": [
+              "uma-s",
+              "uma-m"
+            ],
+            "nequip": [
+              "nequip"
+            ],
+            "sevennet": [
+              "sevennet-0",
+              "sevennet-l3i5",
+              "sevennet-omat24",
+              "sevennet-mf-ompa"
+            ],
+            "matgl": [
+              "matgl"
+            ],
+            "pet": [
+              "pet-oam-l",
+              "pet-oam-xl",
+              "pet-mad-s",
+              "pet-omat-s",
+              "pet-omat-l"
+            ]
+          },
+          "default_map": {
+            "mace": "mace-medium",
+            "orb": "orb-v2",
+            "chgnet": "chgnet",
+            "mattersim": "mattersim",
+            "uma": "uma-s",
+            "nequip": "nequip",
+            "sevennet": "sevennet-0",
+            "matgl": "matgl",
+            "pet": "pet-omat-s"
+          }
+        }
+      },
+      "device": {
+        "type": "string",
+        "title": "Compute Device",
+        "description": "Run the model on CPUs or on a GPU. GPU execution also needs a GPU request of at least 1.",
+        "enum": [
+          "cpu",
+          "cuda"
+        ],
+        "enumNames": [
+          "CPU",
+          "GPU"
+        ],
+        "default": "cpu",
+        "ui_widget": "radio"
+      },
+      "optimizer": {
+        "type": "string",
+        "title": "ASE Optimizer",
+        "description": "Optimization algorithm used to relax the structure.",
+        "enum": [
+          "BFGS",
+          "FIRE",
+          "LBFGS"
+        ],
+        "default": "BFGS",
+        "ui_widget": "radio"
+      },
+      "fmax": {
+        "type": "number",
+        "title": "Force Convergence Threshold (eV/Å)",
+        "description": "Optimization stops when the largest force falls below this threshold. Must be greater than 0.",
+        "default": 0.01,
+        "exclusiveMinimum": 0,
+        "ui_help": "Optimization stops when max force is below this threshold."
+      },
+      "rattle_stdev": {
+        "type": "number",
+        "title": "Rattle Standard Deviation (Å)",
+        "description": "Randomly displaces atoms by this standard deviation before optimizing. Use 0 to start from the uploaded geometry.",
+        "default": 0,
+        "minimum": 0,
+        "ui_help": "Randomly displaces atoms by this standard deviation before optimizing if > 0."
+      },
+      "structure_input_mode": {
+        "type": "string",
+        "title": "Structure Input Mode",
+        "description": "Select how you want to provide structures for optimization.",
+        "enum": [
+          "folder",
+          "multi_file",
+          "single_file"
+        ],
+        "enumNames": [
+          "Folder Upload (Multiple Structures)",
+          "File List Upload (Multiple Structures)",
+          "Single File Upload"
+        ],
+        "default": "single_file",
+        "ui_widget": "radio"
+      },
+      "input_folder": {
+        "type": "string",
+        "format": "uri",
+        "title": "Upload Structures Folder",
+        "description": "A folder containing multiple valid structure files. Files that cannot be read are skipped and listed in the run summary.",
+        "ui_widget": "directory_upload",
+        "ui_accept": ".cif,.poscar,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "input_files": {
+        "type": "array",
+        "title": "Upload Structure Files",
+        "description": "Select one or more structure files manually.",
+        "items": {
+          "type": "string",
+          "format": "uri"
+        },
+        "ui_widget": "file_upload",
+        "ui_multiple": true,
+        "ui_accept": ".cif,.poscar,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Upload Single Structure File",
+        "description": "One structure file to optimize.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 16,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 10,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "model_family",
+      "calculator_type",
+      "device",
+      "optimizer",
+      "fmax",
+      "structure_input_mode",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "structure_input_mode": {
+              "const": "folder"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "input_folder"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "structure_input_mode": {
+              "const": "multi_file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "input_files"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "structure_input_mode": {
+              "const": "single_file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "input_file"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "device": {
+              "const": "cuda"
+            }
+          },
+          "required": [
+            "device"
+          ]
+        },
+        "then": {
+          "properties": {
+            "gpu_request": {
+              "type": "number",
+              "title": "GPU Request",
+              "description": "GPUs requested for the execution. One MLFF calculator uses a single GPU, so this stays 1.",
+              "default": 1,
+              "minimum": 1,
+              "maximum": 1,
+              "readOnly": true
+            }
+          },
+          "required": [
+            "gpu_request"
+          ]
+        },
+        "else": {
+          "properties": {
+            "gpu_request": {
+              "type": "number",
+              "title": "GPU Request",
+              "description": "GPUs requested for the execution. CPU runs do not use a GPU, so this stays 0.",
+              "default": 0,
+              "minimum": 0,
+              "maximum": 0,
+              "readOnly": true
+            }
+          },
+          "required": [
+            "gpu_request"
+          ]
+        }
+      }
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "optimized_structure": {
+        "type": "string",
+        "format": "uri",
+        "title": "Optimized Structure (CIF)",
+        "description": "The final geometry-optimized structure.",
+        "ui_widget": "matterviz"
+      },
+      "optimized_structures": {
+        "type": "string",
+        "format": "uri",
+        "title": "Optimized Structures Archive",
+        "description": "Folder containing all batch-optimized output files.",
+        "ui_widget": "matterviz"
+      },
+      "final_energies": {
+        "type": "string",
+        "format": "uri",
+        "title": "Final Energies (eV)",
+        "description": "JSON dictionary mapping structures to final potential energies.",
+        "ui_widget": "metric_card"
+      },
+      "calculation_times": {
+        "type": "string",
+        "format": "uri",
+        "title": "Calculation Times (s)",
+        "description": "JSON dictionary mapping structures to processing times.",
+        "ui_widget": "metric_card"
+      },
+      "trajectory_files": {
+        "type": "string",
+        "format": "uri",
+        "title": "Optimization Trajectories Archive",
+        "description": "Folder containing all multi-structure trajectory histories.",
+        "ui_widget": "matterviz",
+        "content_type": "trajectory"
+      },
+      "trajectory_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Optimization Trajectory",
+        "description": "Visual representation of the structural relaxation steps.",
+        "ui_widget": "matterviz",
+        "content_type": "trajectory"
+      },
+      "energies_json": {
+        "type": "string",
+        "format": "uri",
+        "title": "Detailed Energies Metadata",
+        "description": "Comprehensive extracted energy properties in JSON format.",
+        "ui_widget": "download_link"
+      },
+      "energies_csv": {
+        "type": "string",
+        "format": "uri",
+        "title": "Final Energies (CSV)",
+        "description": "CSV file mapping structure names to final potential energies, available for multi-structure inputs.",
+        "ui_widget": "csv"
+      }
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "INVALID_STRUCTURE_INPUT_SELECTION": {
+      "trigger": "No structure source was submitted, or more than one of folder, file list and single file was submitted.",
+      "recoverable": true,
+      "field": "structure_input_mode",
+      "ui_action": "Highlight the structure input step. Show: 'Provide exactly one structure source: a single file, a file list, or a folder.'"
+    },
+    "INVALID_STRUCTURE_INPUT": {
+      "trigger": "An uploaded structure file cannot be read. For a folder upload the valid structures still run and the unreadable files are listed in the run summary.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the upload widget. Show: 'Failed to read the structure. Use a valid format such as CIF, POSCAR or extxyz.'"
+    },
+    "NO_VALID_STRUCTURES": {
+      "trigger": "An uploaded folder contains no readable structure file.",
+      "recoverable": true,
+      "field": "input_folder",
+      "ui_action": "Highlight the folder upload. Show: 'No readable structure files were found. Correct the folder contents and run again.'"
+    },
+    "INVALID_OPTIMIZER": {
+      "trigger": "The optimizer is not one of BFGS, FIRE or LBFGS.",
+      "recoverable": true,
+      "field": "optimizer",
+      "ui_action": "Highlight the optimizer choice. Show: 'Choose BFGS, FIRE or LBFGS.'"
+    },
+    "INVALID_OPTIMIZATION_PARAMETERS": {
+      "trigger": "The force threshold is zero or negative, or the rattle standard deviation is negative.",
+      "recoverable": true,
+      "field": "fmax",
+      "ui_action": "Highlight the settings. Show: 'The force threshold must be greater than 0 and the rattle standard deviation cannot be negative.'"
+    },
+    "INVALID_COMPUTE_DEVICE": {
+      "trigger": "The compute device is neither CPU nor GPU.",
+      "recoverable": true,
+      "field": "device",
+      "ui_action": "Highlight the device choice. Show: 'Choose CPU or GPU.'"
+    },
+    "INVALID_CALCULATOR_TYPE": {
+      "trigger": "The selected model variant has no configured calculation environment.",
+      "recoverable": true,
+      "field": "calculator_type",
+      "ui_action": "Highlight the model variant. Show: 'This model variant is not available. Pick another variant.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic saving of completed structures was requested with an interval that is not a whole number of minutes of at least 1. Not reachable from the form, which does not offer it.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show job error: 'The interval for saving progress must be a whole number of minutes, at least 1.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A hardware request is out of range: CPU below 1, memory or storage below 1, GPU below 0 or above 1, or GPU execution requested with 0 GPUs.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the hardware step. Show: 'Check the hardware request. CPU, memory and storage must be at least 1, and GPU must be 0 or 1 (GPU execution needs 1).'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "model_family",
+      "calculator_type",
+      "optimizer",
+      "fmax",
+      "rattle_stdev",
+      "structure_input_mode",
+      "input_folder",
+      "input_files",
+      "input_file",
+      "device",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "model_family": {
+        "width": "half"
+      },
+      "calculator_type": {
+        "width": "half"
+      },
+      "device": {
+        "width": "full"
+      },
+      "optimizer": {
+        "width": "half"
+      },
+      "fmax": {
+        "width": "half"
+      },
+      "rattle_stdev": {
+        "width": "half"
+      },
+      "structure_input_mode": {
+        "width": "full"
+      },
+      "input_folder": {
+        "width": "full",
+        "visible_when": {
+          "structure_input_mode": [
+            "folder"
+          ]
+        }
+      },
+      "input_files": {
+        "width": "full",
+        "visible_when": {
+          "structure_input_mode": [
+            "multi_file"
+          ]
+        }
+      },
+      "input_file": {
+        "width": "full",
+        "visible_when": {
+          "structure_input_mode": [
+            "single_file"
+          ]
+        }
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": [
+    "model_family",
+    "structure_input_mode"
+  ]
+}

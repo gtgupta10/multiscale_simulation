@@ -1,0 +1,17 @@
+# secrets
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# run outputs
+outdir/
+*.save/
+partial_results/
+job_metadata/

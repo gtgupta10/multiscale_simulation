@@ -1,0 +1,6 @@
+# For registering, launching and testing from your machine.
+# The tasks' own runtime dependencies live in the Docker images (see DEPENDENCIES.md).
+flytekit>=1.16,<1.17
+flytekitplugins-pod>=1.16,<1.17
+pytest>=8
+ruff>=0.6

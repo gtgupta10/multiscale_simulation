@@ -1,0 +1,884 @@
+{
+  "manifest_version": "1.1",
+  "execution": {
+    "task_name": "matterv1_builder_bulk.builder_bulk_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Builder",
+    "display_name": "Bulk Structure Builder",
+    "description": "Build a periodic bulk crystal from stored lattice constants, a prototype, a Materials Project ID, a spacegroup, explicit fractional coordinates or an uploaded file, then optionally expand and standardise it.",
+    "ui_type": "wizard",
+    "doc_link": ""
+  },
+  "ui_groups": [
+    {
+      "id": "structure_source",
+      "title": "Structure Source",
+      "icon": "database",
+      "description": "Choose how the crystal is built and fill in that source's settings.",
+      "fields": [
+        "generation_mode",
+        "shortcut",
+        "binary",
+        "mp_id",
+        "spacegroup",
+        "manual_frac",
+        "input_file"
+      ]
+    },
+    {
+      "id": "transformations",
+      "title": "Supercell & Post-Processing",
+      "icon": "settings",
+      "description": "Expand the cell and apply symmetry standardisation, sorting and wrapping.",
+      "fields": [
+        "supercell",
+        "postprocess"
+      ]
+    },
+    {
+      "id": "output_settings",
+      "title": "Output Files",
+      "icon": "box",
+      "description": "Name the structure files and choose their formats.",
+      "fields": [
+        "out_config"
+      ]
+    },
+    {
+      "id": "resources",
+      "title": "Compute & Resources",
+      "icon": "cpu",
+      "description": "Specify the computational resources and maximum run time for the job.",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "ephemeral_storage_request",
+        "gpu_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "generation_mode": {
+        "type": "string",
+        "title": "Structure Source",
+        "description": "How the crystal is built. Only the settings for the chosen source are sent.",
+        "enum": [
+          "shortcut",
+          "binary",
+          "mp_id",
+          "spacegroup",
+          "manual_frac",
+          "input_file"
+        ],
+        "enumNames": [
+          "Shortcut (Known Lattice)",
+          "Binary/Ternary Prototype",
+          "Materials Project ID",
+          "Spacegroup",
+          "Manual Fractional",
+          "Upload File"
+        ],
+        "default": "shortcut",
+        "ui_widget": "select"
+      },
+      "shortcut": {
+        "type": "object",
+        "title": "Shortcut Parameters",
+        "description": "A single element in a common crystal structure, using stored lattice constants.",
+        "properties": {
+          "element": {
+            "type": "string",
+            "title": "Element",
+            "description": "Element symbol. Stored lattice constants exist for each listed element.",
+            "enum": [
+              "Pd",
+              "Pt",
+              "Au",
+              "Ag",
+              "Cu",
+              "Ni",
+              "Al",
+              "Fe",
+              "W",
+              "Mo",
+              "Rh",
+              "Ir",
+              "Ti",
+              "Zr",
+              "Mg",
+              "Co",
+              "Zn",
+              "Ru",
+              "Os",
+              "Re",
+              "Hf"
+            ],
+            "default": "Pd",
+            "ui_widget": "select"
+          },
+          "crystal": {
+            "type": "string",
+            "title": "Crystal Structure",
+            "description": "Crystal structure to build.",
+            "enum": [
+              "fcc",
+              "bcc",
+              "hcp",
+              "sc",
+              "diamond"
+            ],
+            "enumNames": [
+              "FCC",
+              "BCC",
+              "HCP",
+              "Simple Cubic",
+              "Diamond"
+            ],
+            "default": "fcc",
+            "ui_widget": "select"
+          },
+          "alat": {
+            "type": "number",
+            "title": "Lattice a (Å) Override",
+            "description": "Optional lattice constant a in Ångström. Leave empty to use the stored value.",
+            "minimum": 0
+          },
+          "alat_c": {
+            "type": "number",
+            "title": "Lattice c (Å) Override",
+            "description": "Optional lattice constant c in Ångström, HCP only. Leave empty to use the stored value.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "element",
+          "crystal"
+        ],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "binary": {
+        "type": "object",
+        "title": "Binary/Ternary Prototype Parameters",
+        "description": "A binary or ternary crystal from a stored prototype. Elements are given in site order.",
+        "properties": {
+          "prototype": {
+            "type": "string",
+            "title": "Prototype",
+            "description": "Crystal prototype. Wurtzite, rutile, NiAs and L10 prototypes also use a c lattice constant.",
+            "enum": [
+              "NaCl",
+              "MgO",
+              "rocksalt",
+              "CsCl",
+              "B2",
+              "ZnS",
+              "zincblende",
+              "GaAs",
+              "wurtzite",
+              "ZnO",
+              "GaN",
+              "fluorite",
+              "CaF2",
+              "rutile",
+              "TiO2",
+              "perovskite",
+              "SrTiO3",
+              "NiAs",
+              "L12",
+              "Ni3Al",
+              "L10",
+              "FePt"
+            ],
+            "default": "NaCl",
+            "ui_widget": "select"
+          },
+          "elements": {
+            "type": "string",
+            "title": "Elements",
+            "description": "Comma-separated element symbols in site order, for example Ga,N or Ba,Ti,O. One symbol fills every site.",
+            "default": "Na,Cl",
+            "ui_placeholder": "Na,Cl"
+          },
+          "a": {
+            "type": "number",
+            "title": "Lattice a (Å) Override",
+            "description": "Optional lattice constant a in Ångström. Leave empty to use the prototype default.",
+            "minimum": 0
+          },
+          "c": {
+            "type": "number",
+            "title": "Lattice c (Å) Override",
+            "description": "Optional lattice constant c in Ångström. Leave empty to use the prototype default.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "prototype",
+          "elements"
+        ],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "mp_id": {
+        "type": "object",
+        "title": "Materials Project Parameters",
+        "description": "Fetch a crystal structure from the Materials Project database by its ID.",
+        "properties": {
+          "mp_id": {
+            "type": "string",
+            "title": "Materials Project ID",
+            "description": "Materials Project ID such as mp-30 (Cu) or mp-149 (Si).",
+            "default": "mp-30",
+            "pattern": "^(mp|mvc)-[0-9]+$",
+            "ui_placeholder": "mp-30"
+          },
+          "conventional_cell": {
+            "type": "boolean",
+            "title": "Conventional Cell",
+            "description": "Return the conventional standard cell instead of the primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [
+          "mp_id"
+        ],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "spacegroup": {
+        "type": "object",
+        "title": "Spacegroup Parameters",
+        "description": "Build a crystal from an international spacegroup and Wyckoff positions.",
+        "properties": {
+          "spacegroup": {
+            "type": "string",
+            "title": "Spacegroup",
+            "description": "Spacegroup number 1 to 230, or a full Hermann-Mauguin symbol with spaces such as F m -3 m.",
+            "default": "225"
+          },
+          "symbols": {
+            "type": "string",
+            "title": "Symbols",
+            "description": "Comma-separated element symbols, one per Wyckoff site.",
+            "default": "Cu"
+          },
+          "basis": {
+            "type": "string",
+            "title": "Basis (Fractional Coordinates)",
+            "description": "Three fractional coordinates per symbol, comma-separated. Required when more than one symbol is given.",
+            "ui_placeholder": "0,0,0,0.5,0.5,0.5"
+          },
+          "lattice_params": {
+            "type": "string",
+            "title": "Lattice Parameters",
+            "description": "1 value (a), 2 (a,c, hexagonal), 3 (a,b,c) or 6 (a,b,c,alpha,beta,gamma) in Ångström and degrees.",
+            "default": "3.59"
+          },
+          "setting": {
+            "type": "integer",
+            "title": "Setting",
+            "description": "Spacegroup setting, 1 or 2.",
+            "enum": [
+              1,
+              2
+            ],
+            "default": 1,
+            "ui_widget": "select"
+          },
+          "primitive_cell": {
+            "type": "boolean",
+            "title": "Primitive Cell",
+            "description": "Reduce the built crystal to its primitive cell.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "onduplicates": {
+            "type": "string",
+            "title": "On Duplicate Sites",
+            "description": "What to do when symmetry places two atoms on the same site.",
+            "enum": [
+              "keep",
+              "replace",
+              "warn",
+              "error"
+            ],
+            "enumNames": [
+              "Keep",
+              "Replace",
+              "Warn",
+              "Error"
+            ],
+            "default": "replace",
+            "ui_widget": "select"
+          },
+          "symprec": {
+            "type": "number",
+            "title": "Symmetry Precision",
+            "description": "Tolerance for identifying equivalent sites.",
+            "default": 0.0001,
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "spacegroup",
+          "symbols",
+          "lattice_params"
+        ],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "manual_frac": {
+        "type": "object",
+        "title": "Manual Fractional Parameters",
+        "description": "Build a crystal from explicit fractional coordinates and a cell.",
+        "properties": {
+          "symbols": {
+            "type": "string",
+            "title": "Symbols",
+            "description": "Comma-separated element symbols, one per atom.",
+            "default": "Cu"
+          },
+          "scaled_positions": {
+            "type": "string",
+            "title": "Fractional Positions",
+            "description": "Three fractional coordinates per atom, comma-separated.",
+            "default": "0,0,0"
+          },
+          "cell": {
+            "type": "string",
+            "title": "Cell",
+            "description": "1 value (cubic a), 3 (a,b,c), 6 (a,b,c,alpha,beta,gamma) or 9 (3x3 matrix, row order), in Ångström and degrees.",
+            "default": "3.59,0,0,0,3.59,0,0,0,3.59"
+          },
+          "pbc": {
+            "type": "string",
+            "title": "Periodic Boundary Conditions",
+            "description": "T or F for each axis, for example T,T,T.",
+            "default": "T,T,T"
+          }
+        },
+        "required": [
+          "symbols",
+          "scaled_positions",
+          "cell",
+          "pbc"
+        ],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Upload Structure File",
+        "description": "A crystal structure file. For a file with several frames the last frame is used.",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.vasp,.poscar,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "supercell": {
+        "type": "object",
+        "title": "Supercell Options",
+        "description": "Optional supercell expansion applied after the crystal is built. A matrix takes priority over the repetition.",
+        "properties": {
+          "supercell": {
+            "type": "string",
+            "title": "Supercell Repetition",
+            "description": "Repetitions along a, b and c, for example 2,2,2, or one number for all three.",
+            "default": "1,1,1"
+          },
+          "supercell_matrix": {
+            "type": "string",
+            "title": "Supercell Matrix",
+            "description": "Optional 3x3 integer matrix as 9 comma-separated values in row order.",
+            "ui_placeholder": "2,0,0,0,2,0,0,0,2"
+          }
+        }
+      },
+      "postprocess": {
+        "type": "object",
+        "title": "Post-Processing Options",
+        "description": "Symmetry reduction, standardisation, sorting and wrapping applied after the supercell step.",
+        "properties": {
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive",
+            "description": "Reduce the structure to its primitive cell.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "standardise": {
+            "type": "boolean",
+            "title": "Standardise Cell",
+            "description": "Convert the structure to its standard conventional cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "sort_atoms": {
+            "type": "boolean",
+            "title": "Sort by Atomic Number",
+            "description": "Sort atoms by atomic number.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "wrap": {
+            "type": "boolean",
+            "title": "Wrap Atoms into Cell",
+            "description": "Move every atom inside the unit cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "symprec": {
+            "type": "number",
+            "title": "Symmetry Precision",
+            "description": "Tolerance used for symmetry detection and reduction.",
+            "default": 0.0001,
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "out_config": {
+        "type": "object",
+        "title": "Output Settings",
+        "description": "File name stem and formats of the written structure files.",
+        "properties": {
+          "output_prefix": {
+            "type": "string",
+            "title": "Output File Name",
+            "description": "File name stem for every written file, without slashes.",
+            "default": "structure",
+            "pattern": "^[^/\\\\]+$"
+          },
+          "output_formats": {
+            "type": "string",
+            "title": "Output Formats",
+            "description": "Comma-separated list from extxyz, vasp, cif, xyz and json. extxyz is always written.",
+            "default": "cif"
+          }
+        }
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 4,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This builder runs on CPU only.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "generation_mode",
+      "supercell",
+      "postprocess",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "ephemeral_storage_request",
+      "gpu_request",
+      "timeout_minutes"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "shortcut"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "shortcut"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "binary"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "binary"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "mp_id"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "mp_id"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "spacegroup"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "spacegroup"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "manual_frac"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "manual_frac"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "generation_mode": {
+              "const": "input_file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "input_file"
+          ]
+        }
+      }
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "structure_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Primary Structure File",
+        "ui_widget": "matterviz"
+      },
+      "encoded_xyz": {
+        "type": "object",
+        "title": "Encoded XYZ",
+        "ui:classNames": "hidden-element",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "additional_files": {
+        "type": "object",
+        "title": "Additional Format Files",
+        "additionalProperties": {
+          "type": "string",
+          "format": "uri",
+          "ui_widget": "matterviz"
+        }
+      },
+      "formula": {
+        "type": "string",
+        "title": "Formula",
+        "ui_widget": "metric_card"
+      },
+      "num_atoms": {
+        "type": "integer",
+        "title": "Atom Count",
+        "ui_widget": "metric_card"
+      },
+      "cell_lengths": {
+        "type": "string",
+        "title": "Cell Lengths"
+      },
+      "cell_angles": {
+        "type": "string",
+        "title": "Cell Angles"
+      },
+      "spacegroup_info": {
+        "type": "string",
+        "title": "Spacegroup Info"
+      },
+      "execution_metadata": {
+        "type": "object",
+        "title": "Execution Metadata",
+        "ui:classNames": "hidden-element",
+        "additionalProperties": true
+      }
+    }
+  },
+  "output_ui_schema": {
+    "encoded_xyz": {
+      "ui:classNames": "hidden-element"
+    },
+    "execution_metadata": {
+      "ui:classNames": "hidden-element"
+    },
+    "structure_file": {
+      "ui:widget": "matterviz",
+      "ui:title": "Interactive 3D Structure"
+    },
+    "cell_angles": {
+      "ui:widget": "custom_plot",
+      "ui:title": "Mock Plot: Angles vs Lengths",
+      "ui:options": {
+        "type": "scatter",
+        "x_source": "cell_lengths",
+        "y_source": "cell_angles"
+      }
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "NO_BUILD_MODE": {
+      "trigger": "No structure source settings were submitted.",
+      "recoverable": true,
+      "field": "generation_mode",
+      "ui_action": "Highlight the field. Show: 'Choose a structure source and fill in its settings.'"
+    },
+    "MULTIPLE_BUILD_MODES": {
+      "trigger": "Settings for more than one structure source were submitted.",
+      "recoverable": true,
+      "field": "generation_mode",
+      "ui_action": "Highlight the field. Show: 'Fill in exactly one structure source.'"
+    },
+    "INVALID_SHORTCUT_PARAMETERS": {
+      "trigger": "The element, crystal structure or lattice overrides are invalid, or HCP has no c value.",
+      "recoverable": true,
+      "field": "shortcut",
+      "ui_action": "Highlight the field. Show: 'Check the element, crystal structure and lattice values.'"
+    },
+    "INVALID_BINARY_PARAMETERS": {
+      "trigger": "The prototype, element list or lattice overrides are invalid.",
+      "recoverable": true,
+      "field": "binary",
+      "ui_action": "Highlight the field. Show: 'Check the prototype and give one element per site in order.'"
+    },
+    "INVALID_MP_ID": {
+      "trigger": "The Materials Project ID is not of the form mp-<number>.",
+      "recoverable": true,
+      "field": "mp_id",
+      "ui_action": "Highlight the field. Show: 'Enter a Materials Project ID such as mp-30.'"
+    },
+    "MP_ID_NOT_FOUND": {
+      "trigger": "The Materials Project has no entry with this ID.",
+      "recoverable": true,
+      "field": "mp_id",
+      "ui_action": "Highlight the field. Show: 'No entry was found for this ID. Check the ID and try again.'"
+    },
+    "INVALID_SPACEGROUP_PARAMETERS": {
+      "trigger": "The spacegroup, setting, symbols, basis, lattice parameters, on-duplicates value or symmetry precision is invalid.",
+      "recoverable": true,
+      "field": "spacegroup",
+      "ui_action": "Highlight the field. Show: 'Check the spacegroup settings. Several symbols need a basis with three coordinates each.'"
+    },
+    "SPACEGROUP_BUILD_FAILED": {
+      "trigger": "The basis places atoms on equivalent sites that the on-duplicates setting does not allow.",
+      "recoverable": true,
+      "field": "spacegroup",
+      "ui_action": "Highlight the field. Show: 'Place the basis atoms on distinct sites or choose another on-duplicates setting.'"
+    },
+    "INVALID_MANUAL_FRAC_PARAMETERS": {
+      "trigger": "The symbols, fractional positions, cell or periodic boundary conditions are invalid.",
+      "recoverable": true,
+      "field": "manual_frac",
+      "ui_action": "Highlight the field. Show: 'Give three fractional coordinates per symbol and a cell with non-zero volume.'"
+    },
+    "INVALID_INPUT_FILE": {
+      "trigger": "The uploaded file cannot be read as a structure or contains no atoms.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the field. Show: 'The file could not be read. Use a valid CIF, POSCAR, XYZ or extxyz file.'"
+    },
+    "INVALID_SUPERCELL": {
+      "trigger": "The supercell repetition or matrix is invalid.",
+      "recoverable": true,
+      "field": "supercell",
+      "ui_action": "Highlight the field. Show: 'Use 1 or 3 whole numbers of at least 1, or 9 whole numbers with a non-zero determinant.'"
+    },
+    "INVALID_POSTPROCESS_OPTIONS": {
+      "trigger": "The post-processing symmetry precision is not above 0.",
+      "recoverable": true,
+      "field": "postprocess",
+      "ui_action": "Highlight the field. Show: 'The symmetry precision must be above 0.'"
+    },
+    "INVALID_OUTPUT_CONFIG": {
+      "trigger": "The output file name is empty or contains a slash.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight the field. Show: 'Use a plain file name without slashes.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic-saving settings are invalid. The form never sends them.",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show: 'The periodic-saving settings are invalid.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "A CPU, memory, storage or GPU request is not a valid whole number, or a GPU was requested.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the field. Show: 'Use whole numbers for CPU, memory and storage, and 0 for GPU.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "generation_mode",
+      "shortcut",
+      "binary",
+      "mp_id",
+      "spacegroup",
+      "manual_frac",
+      "input_file",
+      "supercell",
+      "postprocess",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "ephemeral_storage_request",
+      "gpu_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "generation_mode": {
+        "width": "full"
+      },
+      "shortcut": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "shortcut"
+          ]
+        }
+      },
+      "binary": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "binary"
+          ]
+        }
+      },
+      "mp_id": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "mp_id"
+          ]
+        }
+      },
+      "spacegroup": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "spacegroup"
+          ]
+        }
+      },
+      "manual_frac": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "manual_frac"
+          ]
+        }
+      },
+      "input_file": {
+        "width": "full",
+        "visible_when": {
+          "generation_mode": [
+            "input_file"
+          ]
+        }
+      },
+      "supercell": {
+        "width": "full"
+      },
+      "postprocess": {
+        "width": "full"
+      },
+      "out_config": {
+        "width": "full"
+      },
+      "cpu_request": {
+        "width": "half"
+      },
+      "mem_request": {
+        "width": "half"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "gpu_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": [
+    "generation_mode"
+  ]
+}

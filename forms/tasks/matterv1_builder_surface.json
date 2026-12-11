@@ -1,0 +1,1176 @@
+{
+  "manifest_version": "1.0",
+  "execution": {
+    "task_name": "matterv1_builder_surface.builder_surface_dyn",
+    "version": "latest",
+    "engine": "flyte"
+  },
+  "ui_metadata": {
+    "category": "Builder",
+    "display_name": "Surface Slab Builder",
+    "description": "Cleave surface slabs from a bulk crystal along a Miller index. The bulk can come from an element shortcut, a compound prototype, an uploaded file, Materials Project or the Crystallography Open Database. Vacuum and an optional in-plane supercell are applied, and every termination is written as CIF plus the chosen formats.",
+    "ui_type": "wizard",
+    "doc_link": ""
+  },
+  "ui_groups": [
+    {
+      "id": "bulk_and_surface",
+      "title": "Bulk & Surface",
+      "description": "Choose where the bulk crystal comes from and how to cleave it.",
+      "icon": "box",
+      "fields": [
+        "bulk_source",
+        "shortcut_params",
+        "binary_params",
+        "miller_params",
+        "input_file",
+        "mp_params",
+        "cod_params"
+      ]
+    },
+    {
+      "id": "supercell_and_output",
+      "title": "Supercell & Output",
+      "description": "Expand the slab in-plane and choose the output files.",
+      "icon": "settings",
+      "fields": [
+        "supercell",
+        "out_config"
+      ]
+    },
+    {
+      "id": "execution_hardware",
+      "title": "Hardware Resources",
+      "description": "Override default hardware allocations.",
+      "icon": "cpu",
+      "fields": [
+        "cpu_request",
+        "mem_request",
+        "gpu_request",
+        "ephemeral_storage_request",
+        "timeout_minutes"
+      ]
+    }
+  ],
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "bulk_source": {
+        "type": "string",
+        "title": "Bulk Source",
+        "description": "How the bulk crystal is provided.",
+        "default": "shortcut",
+        "enum": [
+          "shortcut",
+          "binary",
+          "file",
+          "mp",
+          "cod"
+        ],
+        "enumNames": [
+          "Element Shortcut",
+          "Compound Prototype",
+          "Upload Bulk File",
+          "Materials Project",
+          "Crystallography Open Database"
+        ],
+        "ui_widget": "select"
+      },
+      "shortcut_params": {
+        "type": "object",
+        "title": "Element Shortcut Settings",
+        "description": "Build an elemental bulk from its crystal structure, then cleave the slab.",
+        "properties": {
+          "element": {
+            "type": "string",
+            "title": "Element",
+            "description": "Element symbol. Built-in lattice constants exist for Pd, Pt, Au, Ag, Cu, Ni, Al, Fe, W, Mo, Rh, Ir, Ti, Zr, Mg, Co, Zn, Ru, Os, Re, Hf; any other element needs Lattice a.",
+            "default": "Cu"
+          },
+          "crystal": {
+            "type": "string",
+            "title": "Crystal Structure",
+            "description": "Bulk crystal structure.",
+            "default": "fcc",
+            "enum": [
+              "fcc",
+              "bcc",
+              "hcp",
+              "sc",
+              "diamond"
+            ],
+            "enumNames": [
+              "Face-centred cubic (fcc)",
+              "Body-centred cubic (bcc)",
+              "Hexagonal close-packed (hcp)",
+              "Simple cubic (sc)",
+              "Diamond"
+            ],
+            "ui_widget": "select"
+          },
+          "alat": {
+            "type": "number",
+            "title": "Lattice a (Å)",
+            "description": "Optional lattice constant a in angstroms; leave empty to use the built-in value.",
+            "minimum": 0
+          },
+          "alat_c": {
+            "type": "number",
+            "title": "Lattice c (Å)",
+            "description": "Optional lattice constant c in angstroms for hcp; leave empty to use the built-in value.",
+            "minimum": 0
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 1 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "binary_params": {
+        "type": "object",
+        "title": "Compound Prototype Settings",
+        "description": "Build a compound bulk from the prototype table, then cleave the slab.",
+        "properties": {
+          "prototype": {
+            "type": "string",
+            "title": "Prototype",
+            "description": "Compound or structure prototype from the built-in table.",
+            "default": "TiO2",
+            "enum": [
+              "Al2O3",
+              "AlN",
+              "B2",
+              "BaTiO3",
+              "CaF2",
+              "CeO2",
+              "CoPt",
+              "Cr2O3",
+              "CsCl",
+              "Fe2O3",
+              "FeO",
+              "FePt",
+              "GaAs",
+              "GaN",
+              "InN",
+              "InP",
+              "IrO2",
+              "L10",
+              "L12",
+              "MgO",
+              "NaCl",
+              "Ni3Al",
+              "NiAs",
+              "NiO",
+              "Pt3Al",
+              "RuO2",
+              "SnO2",
+              "SrTiO3",
+              "TiN",
+              "TiO2",
+              "ZnO",
+              "ZnS",
+              "ZrN",
+              "ZrO2",
+              "corundum",
+              "fluorite",
+              "perovskite",
+              "rocksalt",
+              "rutile",
+              "wurtzite",
+              "zincblende"
+            ],
+            "enumNames": [
+              "Al2O3",
+              "AlN",
+              "B2",
+              "BaTiO3",
+              "CaF2",
+              "CeO2",
+              "CoPt",
+              "Cr2O3",
+              "CsCl",
+              "Fe2O3",
+              "FeO",
+              "FePt",
+              "GaAs",
+              "GaN",
+              "InN",
+              "InP",
+              "IrO2",
+              "L10",
+              "L12",
+              "MgO",
+              "NaCl",
+              "Ni3Al",
+              "NiAs",
+              "NiO",
+              "Pt3Al",
+              "RuO2",
+              "SnO2",
+              "SrTiO3",
+              "TiN",
+              "TiO2",
+              "ZnO",
+              "ZnS",
+              "ZrN",
+              "ZrO2",
+              "corundum",
+              "fluorite",
+              "perovskite",
+              "rocksalt",
+              "rutile",
+              "wurtzite",
+              "zincblende"
+            ],
+            "ui_widget": "select"
+          },
+          "elements": {
+            "type": "string",
+            "title": "Elements",
+            "description": "Comma-separated element symbols, one per Wyckoff site of the prototype (for example Ti,O).",
+            "default": "Ti,O"
+          },
+          "a": {
+            "type": "number",
+            "title": "Lattice a (Å)",
+            "description": "Optional lattice constant a in angstroms; leave empty to use the prototype value.",
+            "minimum": 0
+          },
+          "c": {
+            "type": "number",
+            "title": "Lattice c (Å)",
+            "description": "Optional lattice constant c in angstroms; leave empty to use the prototype value.",
+            "minimum": 0
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 10.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "miller_params": {
+        "type": "object",
+        "title": "Uploaded Bulk Settings",
+        "description": "Cleave the slab from the uploaded bulk structure.",
+        "properties": {
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 1 1",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "input_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Bulk Structure File",
+        "description": "Bulk crystal structure to cleave (CIF, POSCAR or another readable format).",
+        "ui_widget": "file_upload",
+        "ui_accept": ".cif,.poscar,.vasp,.xyz,.extxyz",
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "mp_params": {
+        "type": "object",
+        "title": "Materials Project Settings",
+        "description": "Fetch the bulk from Materials Project by ID or formula, then cleave the slab.",
+        "properties": {
+          "mp_id": {
+            "type": "string",
+            "title": "Materials Project ID",
+            "description": "Materials Project material ID such as mp-149. Takes priority over Formula.",
+            "ui_placeholder": "mp-149"
+          },
+          "formula": {
+            "type": "string",
+            "title": "Formula",
+            "description": "Chemical formula to search when no ID is given; the lowest-energy match is used.",
+            "ui_placeholder": "TiO2"
+          },
+          "is_stable": {
+            "type": "boolean",
+            "title": "Stable Entries Only",
+            "description": "Search only entries on the convex hull.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "max_e_hull": {
+            "type": "number",
+            "title": "Max Energy Above Hull (eV/atom)",
+            "description": "Largest energy above the convex hull accepted in a formula search.",
+            "default": 0.1,
+            "minimum": 0
+          },
+          "conventional_cell": {
+            "type": "boolean",
+            "title": "Conventional Cell",
+            "description": "Use the conventional standard cell of the bulk.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 0",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "cod_params": {
+        "type": "object",
+        "title": "COD Settings",
+        "description": "Fetch the bulk from the Crystallography Open Database, then cleave the slab.",
+        "properties": {
+          "cod_id": {
+            "type": "integer",
+            "title": "COD Entry ID",
+            "description": "Crystallography Open Database entry number.",
+            "default": 1010942,
+            "minimum": 1
+          },
+          "miller": {
+            "type": "string",
+            "title": "Miller Index",
+            "description": "Surface orientation as three integers (h k l) or four Miller-Bravais integers (h k i l), separated by spaces or commas.",
+            "default": "1 0 0",
+            "ui_placeholder": "1 1 1"
+          },
+          "min_slab_size": {
+            "type": "number",
+            "title": "Minimum Slab Thickness (Å)",
+            "description": "Minimum slab thickness in angstroms (in layers when Unit Planes Mode is on).",
+            "default": 8.0,
+            "minimum": 1
+          },
+          "vacuum": {
+            "type": "number",
+            "title": "Vacuum (Å)",
+            "description": "Vacuum thickness added along the surface normal, in angstroms.",
+            "default": 15.0,
+            "minimum": 0
+          },
+          "center_slab": {
+            "type": "boolean",
+            "title": "Center Slab",
+            "description": "Center the slab in the cell along the surface normal.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "in_unit_planes": {
+            "type": "boolean",
+            "title": "Unit Planes Mode",
+            "description": "Measure the minimum slab thickness in atomic planes instead of angstroms.",
+            "default": false,
+            "ui_widget": "toggle"
+          },
+          "symmetrize": {
+            "type": "boolean",
+            "title": "Symmetric Terminations",
+            "description": "Keep only slabs whose top and bottom surfaces are equivalent.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "all_terminations": {
+            "type": "boolean",
+            "title": "All Terminations",
+            "description": "Generate every distinct surface termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "shift": {
+            "type": "number",
+            "title": "Termination Shift",
+            "description": "Optional fixed termination shift (fractional, along the surface normal). Leave empty to enumerate terminations."
+          },
+          "max_normal_search": {
+            "type": "integer",
+            "title": "Max Normal Search",
+            "description": "Search depth for a lattice vector as perpendicular to the surface as possible.",
+            "default": 2,
+            "minimum": 1
+          },
+          "primitive": {
+            "type": "boolean",
+            "title": "Reduce to Primitive Slab",
+            "description": "Reduce each slab to its primitive cell.",
+            "default": true,
+            "ui_widget": "toggle"
+          },
+          "reorient_lattice": {
+            "type": "boolean",
+            "title": "Reorient Lattice",
+            "description": "Rotate the slab so its c vector lies along the z axis.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        },
+        "required": [],
+        "x-flyte-optional": true,
+        "x-submit-hidden-as": "none",
+        "x-submit-when-selected": true
+      },
+      "supercell": {
+        "type": "object",
+        "title": "In-Plane Supercell",
+        "description": "Repeat each slab in the surface plane after cleaving.",
+        "required": [],
+        "properties": {
+          "nx": {
+            "type": "integer",
+            "title": "Repeats Along a",
+            "description": "In-plane repeats along the first surface vector (values below 1 count as 1).",
+            "default": 1,
+            "minimum": 1
+          },
+          "ny": {
+            "type": "integer",
+            "title": "Repeats Along b",
+            "description": "In-plane repeats along the second surface vector (values below 1 count as 1).",
+            "default": 1,
+            "minimum": 1
+          },
+          "supercell_matrix": {
+            "type": "string",
+            "title": "Supercell Matrix",
+            "description": "Optional 9 comma-separated integers (row-major 3x3). Only the in-plane 2x2 block is used; it overrides the repeats.",
+            "ui_placeholder": "2,0,0,0,2,0,0,0,1"
+          }
+        }
+      },
+      "out_config": {
+        "type": "object",
+        "title": "Output Files",
+        "description": "File naming and formats for the generated slabs.",
+        "required": [],
+        "properties": {
+          "output_prefix": {
+            "type": "string",
+            "title": "File Name Prefix",
+            "description": "Prefix for every output file name; no path separators.",
+            "default": "slab",
+            "maxLength": 64
+          },
+          "output_formats": {
+            "type": "string",
+            "title": "Output Formats",
+            "description": "Comma-separated formats from extxyz, xyz, vasp and cif. CIF is always written.",
+            "default": "extxyz,vasp,cif"
+          },
+          "write_all_terminations": {
+            "type": "boolean",
+            "title": "Write All Terminations",
+            "description": "Write a file for every termination instead of only the first.",
+            "default": true,
+            "ui_widget": "toggle"
+          }
+        }
+      },
+      "cpu_request": {
+        "type": "number",
+        "title": "CPU Request",
+        "description": "CPUs requested for the execution",
+        "default": 2,
+        "minimum": 1,
+        "maximum": 5
+      },
+      "mem_request": {
+        "type": "number",
+        "title": "Memory Request",
+        "description": "Memory requested for the execution",
+        "default": 8,
+        "minimum": 1,
+        "maximum": 64
+      },
+      "gpu_request": {
+        "type": "number",
+        "title": "GPU Request",
+        "description": "GPUs requested for the execution. This builder runs on CPU only, so the value must be 0.",
+        "default": 0,
+        "minimum": 0,
+        "maximum": 0
+      },
+      "ephemeral_storage_request": {
+        "type": "number",
+        "title": "Execution Storage Request",
+        "description": "Storage requested for the execution",
+        "default": 1,
+        "minimum": 1,
+        "maximum": 100
+      },
+      "timeout_minutes": {
+        "type": "integer",
+        "title": "Timeout Minutes",
+        "description": "Maximum run time in minutes requested for this job.",
+        "default": 60,
+        "minimum": 1,
+        "maximum": 1440,
+        "ui_widget": "number_input"
+      }
+    },
+    "required": [
+      "bulk_source",
+      "supercell",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes"
+    ],
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "shortcut"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "shortcut_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "binary"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "binary_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "file"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "miller_params",
+            "input_file"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "mp"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "mp_params"
+          ]
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "bulk_source": {
+              "const": "cod"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "cod_params"
+          ]
+        }
+      }
+    ]
+  },
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "primary_slab_file": {
+        "type": "string",
+        "format": "uri",
+        "title": "Slab Structure (CIF)",
+        "description": "First termination of the slab, shown in the structure viewer.",
+        "ui_widget": "matterviz"
+      },
+      "additional_files": {
+        "type": "object",
+        "title": "Additional Slab Files",
+        "description": "Every other requested format and termination.",
+        "additionalProperties": {
+          "type": "string",
+          "format": "uri",
+          "ui_widget": "matterviz"
+        }
+      },
+      "termination_metadata": {
+        "type": "string",
+        "format": "uri",
+        "title": "Termination Details",
+        "description": "JSON list with formula, thickness, area, spacegroup and cell for each written termination.",
+        "ui_widget": "txtv"
+      },
+      "formula": {
+        "type": "string",
+        "title": "Formula",
+        "description": "Chemical formula of the first termination.",
+        "ui_widget": "metric_card"
+      },
+      "num_atoms": {
+        "type": "integer",
+        "title": "Atom Count",
+        "description": "Number of atoms in the first termination.",
+        "ui_widget": "metric_card"
+      },
+      "n_terminations": {
+        "type": "integer",
+        "title": "Terminations Found",
+        "description": "Number of distinct terminations generated.",
+        "ui_widget": "metric_card"
+      },
+      "miller": {
+        "type": "string",
+        "title": "Miller Index",
+        "description": "Miller index used to cleave the slab.",
+        "ui_widget": "metric_card"
+      },
+      "slab_thickness": {
+        "type": "number",
+        "title": "Slab Thickness (Å)",
+        "description": "Atomic thickness of the first termination, without vacuum.",
+        "ui_widget": "metric_card"
+      },
+      "surface_area": {
+        "type": "number",
+        "title": "Surface Area (Å²)",
+        "description": "In-plane cell area of the first termination.",
+        "ui_widget": "metric_card"
+      },
+      "spacegroup_info": {
+        "type": "string",
+        "title": "Space Group",
+        "description": "Space group symbol and number of the first termination.",
+        "ui_widget": "metric_card"
+      }
+    }
+  },
+  "pipeline_constants": {},
+  "error_codes": {
+    "NO_INPUT_MODE": {
+      "trigger": "No bulk source settings were submitted.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Choose a bulk source and fill in its settings.'"
+    },
+    "MISSING_INPUT_FILE": {
+      "trigger": "The uploaded-file source was chosen without a structure file.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the input file field. Show: 'Upload a bulk structure file.'"
+    },
+    "INVALID_INPUT_FILE": {
+      "trigger": "The uploaded structure file cannot be read.",
+      "recoverable": true,
+      "field": "input_file",
+      "ui_action": "Highlight the input file field. Show: 'Upload a valid CIF, POSCAR or other readable structure file.'"
+    },
+    "INVALID_MILLER_INDEX": {
+      "trigger": "The Miller index is not three or four integers, or is all zero.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Enter the Miller index as three integers (h k l) or four (h k i l), not all zero.'"
+    },
+    "INVALID_SLAB_PARAMETERS": {
+      "trigger": "A slab or source setting is out of range: thickness, vacuum, shift, normal search, lattice constants, energy above hull or COD ID.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Correct the highlighted slab settings and run again.'"
+    },
+    "MISSING_LATTICE_PARAMETER": {
+      "trigger": "The element has no built-in lattice constant, or hcp has no c constant.",
+      "recoverable": true,
+      "field": "shortcut_params",
+      "ui_action": "Highlight the shortcut params field. Show: 'Provide Lattice a (and Lattice c for hcp) for this element.'"
+    },
+    "INVALID_SHORTCUT_STRUCTURE": {
+      "trigger": "The element symbol and crystal structure cannot form a bulk.",
+      "recoverable": true,
+      "field": "shortcut_params",
+      "ui_action": "Highlight the shortcut params field. Show: 'Check the element symbol and crystal structure.'"
+    },
+    "UNKNOWN_PROTOTYPE": {
+      "trigger": "The prototype is not in the built-in table.",
+      "recoverable": true,
+      "field": "binary_params",
+      "ui_action": "Highlight the binary params field. Show: 'Choose a prototype from the list.'"
+    },
+    "INVALID_PROTOTYPE_ELEMENTS": {
+      "trigger": "The element list does not match the prototype's sites or contains an invalid symbol.",
+      "recoverable": true,
+      "field": "binary_params",
+      "ui_action": "Highlight the binary params field. Show: 'List one valid element symbol per prototype site.'"
+    },
+    "MISSING_MP_QUERY": {
+      "trigger": "Materials Project was chosen without an ID or formula.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Enter a Materials Project ID or a formula.'"
+    },
+    "INVALID_MP_ID": {
+      "trigger": "The Materials Project ID is not of the form mp-<number>.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Enter an ID such as mp-149.'"
+    },
+    "MP_NO_MATCHING_ENTRY": {
+      "trigger": "No Materials Project entry matches the formula within the energy-above-hull limit.",
+      "recoverable": true,
+      "field": "mp_params",
+      "ui_action": "Highlight the mp params field. Show: 'Check the formula or raise the energy-above-hull limit.'"
+    },
+    "COD_ENTRY_NOT_FOUND": {
+      "trigger": "The COD entry number does not exist.",
+      "recoverable": true,
+      "field": "cod_params",
+      "ui_action": "Highlight the cod params field. Show: 'Check the COD entry number.'"
+    },
+    "COD_ENTRY_UNREADABLE": {
+      "trigger": "The COD entry cannot be read as a crystal structure.",
+      "recoverable": true,
+      "field": "cod_params",
+      "ui_action": "Highlight the cod params field. Show: 'Choose a different COD entry.'"
+    },
+    "SLAB_GENERATION_FAILED": {
+      "trigger": "No slab could be cleaved for the Miller index with any fallback strategy.",
+      "recoverable": true,
+      "field": "bulk_source",
+      "ui_action": "Highlight the bulk source field. Show: 'Try a different Miller index, a thicker slab, symmetric terminations off, or shift 0.0.'"
+    },
+    "INVALID_SUPERCELL_MATRIX": {
+      "trigger": "The supercell repeats are not whole numbers, or the matrix is not 9 integers with a non-singular in-plane block.",
+      "recoverable": true,
+      "field": "supercell",
+      "ui_action": "Highlight the supercell field. Show: 'Enter 9 comma-separated integers whose in-plane block is non-singular.'"
+    },
+    "INVALID_OUTPUT_PREFIX": {
+      "trigger": "The file name prefix is empty, too long, or contains path separators or control characters.",
+      "recoverable": true,
+      "field": "out_config",
+      "ui_action": "Highlight the out config field. Show: 'Use a short file name prefix without slashes.'"
+    },
+    "INVALID_CHECKPOINT_SETTINGS": {
+      "trigger": "Periodic-saving settings are invalid (not offered in this form).",
+      "recoverable": true,
+      "field": null,
+      "ui_action": "Show: 'The saving settings are invalid; contact support.'"
+    },
+    "INVALID_RESOURCE_REQUEST": {
+      "trigger": "CPU, memory, storage or GPU request is not a valid whole number, or a GPU was requested for this CPU-only builder.",
+      "recoverable": true,
+      "field": "cpu_request",
+      "ui_action": "Highlight the cpu request field. Show: 'Correct the hardware request and run again.'"
+    }
+  },
+  "ui_schema": {
+    "ui:order": [
+      "bulk_source",
+      "shortcut_params",
+      "binary_params",
+      "miller_params",
+      "input_file",
+      "mp_params",
+      "cod_params",
+      "supercell",
+      "out_config",
+      "cpu_request",
+      "mem_request",
+      "gpu_request",
+      "ephemeral_storage_request",
+      "timeout_minutes",
+      "*"
+    ],
+    "ui:layout": {
+      "bulk_source": {
+        "width": "full"
+      },
+      "shortcut_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "shortcut"
+          ]
+        }
+      },
+      "binary_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "binary"
+          ]
+        }
+      },
+      "miller_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "file"
+          ]
+        }
+      },
+      "input_file": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "file"
+          ]
+        }
+      },
+      "mp_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "mp"
+          ]
+        }
+      },
+      "cod_params": {
+        "width": "full",
+        "visible_when": {
+          "bulk_source": [
+            "cod"
+          ]
+        }
+      },
+      "supercell": {
+        "width": "full"
+      },
+      "out_config": {
+        "width": "full"
+      },
+      "cpu_request": {
+        "width": "third"
+      },
+      "mem_request": {
+        "width": "third"
+      },
+      "gpu_request": {
+        "width": "third"
+      },
+      "ephemeral_storage_request": {
+        "width": "half"
+      },
+      "timeout_minutes": {
+        "width": "half"
+      }
+    }
+  },
+  "ui_only_fields": [
+    "bulk_source"
+  ]
+}
